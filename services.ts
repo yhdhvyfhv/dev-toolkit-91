@@ -1,26 +1,27 @@
-export class GameNetworkError extends Error { constructor(public code: string, message: string) { super(message); this.name = 'GameNetworkError'; } }
+interface GameEntity { id: string; health: number; power: number; }
 
-export const safeExecute = async <T>(task: () => Promise<T>, retries: number = 3): Promise<T | null> => {
-  for (let attempt = 1; attempt <= retries; attempt++) {
-    try {
-      return await task();
-    } catch (err) {
-      if (attempt === retries) {
-        console.error(`[dev-toolkit-91] Critical failure on attempt ${attempt}:`, err);
-        return null;
-      }
-      await new Promise(resolve => setTimeout(resolve, Math.pow(2, attempt) * 100));
-    }
-  }
-  return null;
+const calculateDamageModifier = (base: number, critChance: number): number => {
+  return Math.random() < critChance ? base * 2.5 : base;
 };
 
-export const parseGameState = (data: unknown): Record<string, any> => {
-  try {
-    if (typeof data !== 'string') throw new Error('Invalid payload');
-    const parsed = JSON.parse(data);
-    return typeof parsed === 'object' && parsed !== null ? parsed : {};
-  } catch {
-    return { status: 'corrupted', timestamp: Date.now() };
-  }
+export const processCombatTick = <T extends GameEntity>(target: T, damage: number, crit: number): T => {
+  const inflicted = calculateDamageModifier(damage, crit);
+  return {
+    ...target,
+    health: Math.max(0, target.health - inflicted)
+  };
+};
+
+export const batchUpdateEntities = <T extends GameEntity>(entities: T[], callback: (e: T) => T): T[] => {
+  return entities.reduce<T[]>((acc, entity) => {
+    if (entity.health > 0) acc.push(callback(entity));
+    return acc;
+  }, []);
+};
+
+export const spawnSnapshot = <T extends GameEntity>(template: T, count: number): T[] => {
+  return Array.from({ length: count }, (_, i) => ({
+    ...template,
+    id: `${template.id}_${Date.now()}_${i}`
+  }));
 };
