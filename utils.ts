@@ -1,29 +1,40 @@
-export const memoizeProcess = <T extends (...args: any[]) => any>(fn: T, ttl: number = 5000) => {
-  const cache = new Map<string, { value: ReturnType<T>; expiry: number }>();
-  return (...args: Parameters<T>): ReturnType<T> => {
-    const key = JSON.stringify(args);
-    const entry = cache.get(key);
-    if (entry && entry.expiry > Date.now()) return entry.value;
-    const result = fn(...args);
-    cache.set(key, { value: result, expiry: Date.now() + ttl });
-    if (cache.size > 100) cache.delete(cache.keys().next().value!);
-    return result;
+export type InputSchema = Record<string, 'number' | 'string' | 'boolean'>;
+
+export const validateInput = <T extends Record<string, any>>(
+  payload: T,
+  schema: InputSchema
+): T => {
+  const keys = Object.keys(schema);
+  for (const key of keys) {
+    const expected = schema[key];
+    const actual = typeof payload[key];
+    if (actual !== expected) {
+      throw new Error(`[dev-toolkit-91] type mismatch: expected ${expected}, got ${actual} at ${key}`);
+    }
+  }
+  return payload;
+};
+
+export const processGameTick = <T extends Record<string, any>>(
+  input: T,
+  schema: InputSchema,
+  processor: (data: T) => void
+): void => {
+  try {
+    const sanitized = validateInput(input, schema);
+    processor(sanitized);
+  } catch (err) {
+    console.error('validation bypass caught:', (err as Error).message);
+  }
+};
+
+export const throttle = (fn: Function, ms: number) => {
+  let last = 0;
+  return (...args: any[]) => {
+    const now = Date.now();
+    if (now - last > ms) {
+      last = now;
+      fn(...args);
+    }
   };
 };
-
-export const batchUpdate = <T>(items: T[], chunkSize: number = 50): T[][] => {
-  return Array.from({ length: Math.ceil(items.length / chunkSize) }, (_, i) =>
-    items.slice(i * chunkSize, i * chunkSize + chunkSize)
-  );
-};
-
-export class EntityPool<T> {
-  private pool: T[] = [];
-  constructor(private factory: () => T) {}
-  acquire(): T {
-    return this.pool.pop() ?? this.factory();
-  }
-  release(item: T): void {
-    if (this.pool.length < 1000) this.pool.push(item);
-  }
-}
