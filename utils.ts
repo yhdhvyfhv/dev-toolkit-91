@@ -1,40 +1,37 @@
-export type InputSchema = Record<string, 'number' | 'string' | 'boolean'>;
-
-export const validateInput = <T extends Record<string, any>>(
-  payload: T,
-  schema: InputSchema
-): T => {
-  const keys = Object.keys(schema);
-  for (const key of keys) {
-    const expected = schema[key];
-    const actual = typeof payload[key];
-    if (actual !== expected) {
-      throw new Error(`[dev-toolkit-91] type mismatch: expected ${expected}, got ${actual} at ${key}`);
-    }
+export class GameEngineError extends Error {
+  constructor(public code: string, message: string, public context?: Record<string, unknown>) {
+    super(message);
+    this.name = 'GameEngineError';
   }
-  return payload;
-};
+}
 
-export const processGameTick = <T extends Record<string, any>>(
-  input: T,
-  schema: InputSchema,
-  processor: (data: T) => void
-): void => {
+export const safeExecute = <T>(fn: () => T, fallback: T, logger?: (e: unknown) => void): T => {
   try {
-    const sanitized = validateInput(input, schema);
-    processor(sanitized);
+    return fn();
   } catch (err) {
-    console.error('validation bypass caught:', (err as Error).message);
+    if (logger) logger(err);
+    return fallback;
   }
 };
 
-export const throttle = (fn: Function, ms: number) => {
-  let last = 0;
-  return (...args: any[]) => {
-    const now = Date.now();
-    if (now - last > ms) {
-      last = now;
-      fn(...args);
+export const attemptAsync = async <T>(promise: Promise<T>, retries = 3): Promise<T> => {
+  try {
+    return await promise;
+  } catch (error) {
+    if (retries > 0) {
+      await new Promise((res) => setTimeout(res, 100));
+      return attemptAsync(promise, retries - 1);
     }
-  };
+    throw new GameEngineError('FATAL_RETRY_EXHAUSTED', 'Operation failed after retries', { error });
+  }
+};
+
+export const sanitizeGameState = <T extends Record<string, unknown>>(state: T): Partial<T> => {
+  const clean = { ...state };
+  Object.keys(clean).forEach((key) => {
+    if (clean[key] === undefined || clean[key] === null) {
+      delete clean[key];
+    }
+  });
+  return clean as Partial<T>;
 };
