@@ -1,27 +1,25 @@
-interface GameEntity { id: string; health: number; power: number; }
+export type GameEntity = { id: string; health: number; active: boolean };
 
-const calculateDamageModifier = (base: number, critChance: number): number => {
-  return Math.random() < critChance ? base * 2.5 : base;
+export const mutateEntityState = <T extends GameEntity>(list: T[], id: string, patch: Partial<T>): T[] => {
+  return list.map((item) => (item.id === id ? { ...item, ...patch } : item));
 };
 
-export const processCombatTick = <T extends GameEntity>(target: T, damage: number, crit: number): T => {
-  const inflicted = calculateDamageModifier(damage, crit);
-  return {
-    ...target,
-    health: Math.max(0, target.health - inflicted)
+export const calculateProbability = (chance: number): boolean => Math.random() < chance;
+
+export const debounceFrame = <F extends (...args: any[]) => void>(fn: F, limit: number) => {
+  let last = 0;
+  return (...args: Parameters<F>) => {
+    const now = Date.now();
+    if (now - last > limit) {
+      last = now;
+      fn(...args);
+    }
   };
 };
 
-export const batchUpdateEntities = <T extends GameEntity>(entities: T[], callback: (e: T) => T): T[] => {
-  return entities.reduce<T[]>((acc, entity) => {
-    if (entity.health > 0) acc.push(callback(entity));
-    return acc;
-  }, []);
+export const cycleThroughStates = <T>(states: T[], current: T): T => {
+  const index = states.indexOf(current);
+  return states[(index + 1) % states.length];
 };
 
-export const spawnSnapshot = <T extends GameEntity>(template: T, count: number): T[] => {
-  return Array.from({ length: count }, (_, i) => ({
-    ...template,
-    id: `${template.id}_${Date.now()}_${i}`
-  }));
-};
+export const sanitizeInput = (input: string): string => input.replace(/[^a-z0-9_-]/gi, '').toLowerCase();
