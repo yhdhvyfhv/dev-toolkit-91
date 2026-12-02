@@ -1,37 +1,23 @@
-export class GameEngineError extends Error {
-  constructor(public code: string, message: string, public context?: Record<string, unknown>) {
-    super(message);
-    this.name = 'GameEngineError';
-  }
-}
+export interface GameInput { raw: string; timestamp: number; sequence: number; }
 
-export const safeExecute = <T>(fn: () => T, fallback: T, logger?: (e: unknown) => void): T => {
-  try {
-    return fn();
-  } catch (err) {
-    if (logger) logger(err);
-    return fallback;
-  }
+export const validateInput = (input: unknown): GameInput => {
+  if (typeof input !== 'object' || input === null) throw new Error('invalid structure');
+  const { raw, timestamp, sequence } = input as Record<string, unknown>;
+
+  if (typeof raw !== 'string' || raw.length > 32) throw new Error('payload overflow');
+  if (typeof timestamp !== 'number' || timestamp < Date.now() - 5000) throw new Error('stale packet');
+  if (typeof sequence !== 'number' || sequence < 0) throw new Error('sequence out of bounds');
+
+  return { raw, timestamp, sequence };
 };
 
-export const attemptAsync = async <T>(promise: Promise<T>, retries = 3): Promise<T> => {
-  try {
-    return await promise;
-  } catch (error) {
-    if (retries > 0) {
-      await new Promise((res) => setTimeout(res, 100));
-      return attemptAsync(promise, retries - 1);
+export const processLoop = (queue: unknown[]): void => {
+  for (const entry of queue) {
+    try {
+      const clean = validateInput(entry);
+      console.log(`[dev-toolkit-91] processing: ${clean.raw}`);
+    } catch (e) {
+      console.error(`[dev-toolkit-91] security drop: ${(e as Error).message}`);
     }
-    throw new GameEngineError('FATAL_RETRY_EXHAUSTED', 'Operation failed after retries', { error });
   }
-};
-
-export const sanitizeGameState = <T extends Record<string, unknown>>(state: T): Partial<T> => {
-  const clean = { ...state };
-  Object.keys(clean).forEach((key) => {
-    if (clean[key] === undefined || clean[key] === null) {
-      delete clean[key];
-    }
-  });
-  return clean as Partial<T>;
 };
