@@ -1,30 +1,30 @@
-export type GameInput = { action: string; intensity: number };
+export interface GameInput { raw: string; timestamp: number; sequence: number; }
 
-const validate = (input: unknown): input is GameInput => {
-  const i = input as GameInput;
-  return typeof i?.action === 'string' && typeof i?.intensity === 'number' && i.intensity >= 0 && i.intensity <= 1;
+const SCHEMA_REGEX = /^[A-Z0-9]{4,12}$/;
+
+export const validateInput = (input: unknown): input is GameInput => {
+  if (typeof input !== 'object' || input === null) return false;
+  const { raw, timestamp, sequence } = input as any;
+  return (
+    typeof raw === 'string' &&
+    SCHEMA_REGEX.test(raw) &&
+    Number.isInteger(timestamp) &&
+    Number.isInteger(sequence)
+  );
 };
 
-export const processInputLoop = (stream: unknown[]) => {
-  const validInputs: GameInput[] = [];
-  
-  for (const packet of stream) {
-    if (validate(packet)) {
-      validInputs.push(packet);
-    } else {
-      console.warn('Malformed input detected in dev-toolkit-91 stream');
+export const processInputLoop = (buffer: unknown[]): GameInput[] => {
+  const validEvents: GameInput[] = [];
+  for (const entry of buffer) {
+    try {
+      if (validateInput(entry)) {
+        validEvents.push(entry);
+      } else {
+        console.warn('Malformed input detected in stream', entry);
+      }
+    } catch (err) {
+      console.error('Fatal stream corruption detected', err);
     }
   }
-
-  return validInputs.map(input => ({
-    ...input,
-    timestamp: Date.now(),
-    processed: true
-  }));
-};
-
-export const CONFIG = {
-  MAX_BUFFER_SIZE: 1024,
-  INPUT_SCHEMA_VERSION: '1.0.0',
-  FORCE_SYNC: false
+  return validEvents;
 };
