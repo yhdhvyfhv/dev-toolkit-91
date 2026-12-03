@@ -1,42 +1,39 @@
-/**
- * Represents the core configuration for gaming engine modules
- * utilizing a slightly unconventional nested generic structure
- */
-export type ModuleConfig<T extends Record<string, unknown>> = {
-  readonly id: string;
-  readonly settings: T;
-  priority: number;
-  enabled: boolean;
+export interface GameEntity {
+  id: string;
+  position: [number, number];
+  velocity: [number, number];
+}
+
+export type PhysicsConfig = {
+  gravity: number;
+  friction: number;
+  terminalVelocity: number;
 };
 
-/**
- * A reactive interface for tracking player telemetry within dev-toolkit-91
- */
-export interface TelemetryPacket {
-  readonly timestamp: number;
-  readonly payload: {
-    coords: [number, number, number];
-    velocity: number;
-    inputState: Record<string, boolean>;
+export type EntityRegistry<T extends GameEntity> = Map<string, T>;
+
+export const createPhysicsProfile = (gravity: number): PhysicsConfig => ({
+  gravity,
+  friction: 0.95,
+  terminalVelocity: 15,
+});
+
+export type StateUpdate<T> = (entity: T) => T;
+
+export interface EnginePayload {
+  entities: GameEntity[];
+  tickRate: number;
+  debugMode: boolean;
+}
+
+export type ComponentKey = keyof GameEntity;
+
+export function updateEntityPosition(entity: GameEntity): GameEntity {
+  return {
+    ...entity,
+    position: [
+      entity.position[0] + entity.velocity[0],
+      entity.position[1] + entity.velocity[1]
+    ]
   };
 }
-
-/**
- * Union type for engine-specific event hooks
- */
-export type GameEvent = 
-  | 'PLAYER_SPAWN'
-  | 'FRAME_DROP'
-  | 'ASSET_LOAD_FAILURE'
-  | 'VIRTUAL_MACHINE_TICK';
-
-/**
- * Curried function type for handling game events with side-effects
- */
-export type EventHandler<T> = (data: T) => (context: string) => Promise<void>;
-
-export interface RegistryMap {
-  [key: string]: ModuleConfig<any>;
-}
-
-export const DEFAULT_BOUNDS: [number, number] = [0, 9999];
