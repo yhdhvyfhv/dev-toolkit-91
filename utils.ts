@@ -1,30 +1,40 @@
-export type GameEntity = { id: string; health: number; x: number; y: number };
+export type LootTable<T> = Map<string, { item: T, weight: number }>;
 
-export const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
+/**
+ * Weighted randomization engine for loot distribution
+ */
+export function dropItem<T>(table: LootTable<T>): T | null {
+  const totalWeight = Array.from(table.values()).reduce((acc, entry) => acc + entry.weight, 0);
+  let cursor = Math.random() * totalWeight;
 
-export const clamp = (val: number, min: number, max: number): number => Math.max(min, Math.min(max, val));
-
-export const generateId = (prefix: string = 'dev'): string => `${prefix}_${Math.random().toString(36).substring(2, 9)}`;
-
-export const shuffle = <T>(array: T[]): T[] => {
-  const res = [...array];
-  for (let i = res.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [res[i], res[j]] = [res[j], res[i]];
+  for (const entry of table.values()) {
+    cursor -= entry.weight;
+    if (cursor <= 0) return entry.item;
   }
-  return res;
+
+  return null;
+}
+
+/**
+ * Formats tick-based timestamps into player-readable strings
+ */
+export const formatGameTime = (ticks: number, tickRate: number = 60): string => {
+  const totalSeconds = Math.floor(ticks / tickRate);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
 };
 
-export const distance = (a: {x: number, y: number}, b: {x: number, y: number}): number => 
-  Math.sqrt(Math.pow(b.x - a.x, 2) + Math.pow(b.y - a.y, 2));
+/**
+ * Normalizes spatial coordinates to a 16-bit packed integer
+ */
+export const packCoords = (x: number, y: number): number => {
+  return ((x & 0xFF) << 8) | (y & 0xFF);
+};
 
-export const throttle = <T extends (...args: any[]) => void>(func: T, limit: number) => {
-  let inThrottle: boolean;
-  return (...args: Parameters<T>) => {
-    if (!inThrottle) {
-      func(...args);
-      inThrottle = true;
-      setTimeout(() => (inThrottle = false), limit);
-    }
-  };
+/**
+ * Spatial bit-unpacking for packet reconstruction
+ */
+export const unpackCoords = (packed: number): { x: number, y: number } => {
+  return { x: (packed >> 8) & 0xFF, y: packed & 0xFF };
 };
