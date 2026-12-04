@@ -1,23 +1,30 @@
-export interface GameInput { raw: string; timestamp: number; sequence: number; }
+export type GameEntity = { id: string; health: number; x: number; y: number };
 
-export const validateInput = (input: unknown): GameInput => {
-  if (typeof input !== 'object' || input === null) throw new Error('invalid structure');
-  const { raw, timestamp, sequence } = input as Record<string, unknown>;
+export const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
-  if (typeof raw !== 'string' || raw.length > 32) throw new Error('payload overflow');
-  if (typeof timestamp !== 'number' || timestamp < Date.now() - 5000) throw new Error('stale packet');
-  if (typeof sequence !== 'number' || sequence < 0) throw new Error('sequence out of bounds');
+export const clamp = (val: number, min: number, max: number): number => Math.max(min, Math.min(max, val));
 
-  return { raw, timestamp, sequence };
+export const generateId = (prefix: string = 'dev'): string => `${prefix}_${Math.random().toString(36).substring(2, 9)}`;
+
+export const shuffle = <T>(array: T[]): T[] => {
+  const res = [...array];
+  for (let i = res.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [res[i], res[j]] = [res[j], res[i]];
+  }
+  return res;
 };
 
-export const processLoop = (queue: unknown[]): void => {
-  for (const entry of queue) {
-    try {
-      const clean = validateInput(entry);
-      console.log(`[dev-toolkit-91] processing: ${clean.raw}`);
-    } catch (e) {
-      console.error(`[dev-toolkit-91] security drop: ${(e as Error).message}`);
+export const distance = (a: {x: number, y: number}, b: {x: number, y: number}): number => 
+  Math.sqrt(Math.pow(b.x - a.x, 2) + Math.pow(b.y - a.y, 2));
+
+export const throttle = <T extends (...args: any[]) => void>(func: T, limit: number) => {
+  let inThrottle: boolean;
+  return (...args: Parameters<T>) => {
+    if (!inThrottle) {
+      func(...args);
+      inThrottle = true;
+      setTimeout(() => (inThrottle = false), limit);
     }
-  }
+  };
 };
