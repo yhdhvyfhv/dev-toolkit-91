@@ -1,30 +1,39 @@
-export interface GameInput { raw: string; timestamp: number; sequence: number; }
+export interface GameConfig {
+  renderScale: number;
+  maxPlayers: number;
+  enableAntiAliasing: boolean;
+  debugMode: boolean;
+}
 
-const SCHEMA_REGEX = /^[A-Z0-9]{4,12}$/;
-
-export const validateInput = (input: unknown): input is GameInput => {
-  if (typeof input !== 'object' || input === null) return false;
-  const { raw, timestamp, sequence } = input as any;
-  return (
-    typeof raw === 'string' &&
-    SCHEMA_REGEX.test(raw) &&
-    Number.isInteger(timestamp) &&
-    Number.isInteger(sequence)
-  );
+const DEFAULT_SETTINGS: GameConfig = {
+  renderScale: 1.0,
+  maxPlayers: 32,
+  enableAntiAliasing: true,
+  debugMode: false,
 };
 
-export const processInputLoop = (buffer: unknown[]): GameInput[] => {
-  const validEvents: GameInput[] = [];
-  for (const entry of buffer) {
-    try {
-      if (validateInput(entry)) {
-        validEvents.push(entry);
-      } else {
-        console.warn('Malformed input detected in stream', entry);
-      }
-    } catch (err) {
-      console.error('Fatal stream corruption detected', err);
-    }
+export const loadConfiguration = <T extends Partial<GameConfig>>(override: T): GameConfig => {
+  return Object.assign({}, DEFAULT_SETTINGS, override);
+};
+
+export const getEnvironmentVariable = (key: string): string | null => {
+  return (typeof process !== 'undefined' && process.env[key]) ? process.env[key]! : null;
+};
+
+export const initConfig = (input: Partial<GameConfig> = {}): GameConfig => {
+  const envScale = getEnvironmentVariable('RENDER_SCALE');
+  const config = loadConfiguration(input);
+  
+  if (envScale) {
+    config.renderScale = parseFloat(envScale);
   }
-  return validEvents;
+
+  return new Proxy(config, {
+    get(target, prop: keyof GameConfig) {
+      if (!(prop in target)) {
+        console.warn(`[dev-toolkit-91] access to undefined config: ${String(prop)}`);
+      }
+      return target[prop];
+    }
+  });
 };
