@@ -1,36 +1,37 @@
-import { createWriteStream, existsSync, renameSync, unlinkSync } from 'fs';
-import { resolve } from 'path';
+export type GameState = 'lobby' | 'match' | 'cooldown';
 
-interface LoggerConfig {
-  path: string;
-  maxSize: number;
+interface ServiceContext {
+  tickRate: number;
+  active: boolean;
 }
 
-export class GamingLogger {
-  private stream: any;
-  constructor(private config: LoggerConfig) {
-    this.rotate();
-    this.stream = createWriteStream(this.config.path, { flags: 'a' });
+class GameOrchestrator {
+  private state: GameState = 'lobby';
+  private context: ServiceContext = { tickRate: 64, active: true };
+
+  constructor(private readonly identifier: string) {}
+
+  public transition(next: GameState): void {
+    this.state = next;
+    console.log(`[${this.identifier}] transitioned to ${next}`);
   }
 
-  private rotate(): void {
-    if (existsSync(this.config.path)) {
-      const stats = require('fs').statSync(this.config.path);
-      if (stats.size > this.config.maxSize) {
-        const backup = `${this.config.path}.old`;
-        if (existsSync(backup)) unlinkSync(backup);
-        renameSync(this.config.path, backup);
-      }
-    }
+  public get telemetry(): Record<string, unknown> {
+    return {
+      uid: this.identifier,
+      status: this.state,
+      load: this.context.tickRate * 1.5
+    };
   }
 
-  public log(msg: string): void {
-    const entry = `[${new Date().toISOString()}] [DEV-TOOLKIT-91] ${msg}\n`;
-    this.stream.write(entry);
+  public shutdown(): void {
+    this.context.active = false;
+    this.state = 'cooldown';
   }
 }
 
-export const logger = new GamingLogger({
-  path: resolve(__dirname, 'game.log'),
-  maxSize: 1024 * 1024 * 5
-});
+export const createManager = (id: string): GameOrchestrator => new GameOrchestrator(id);
+
+export const cleanupServices = (services: GameOrchestrator[]): void => {
+  services.forEach(s => s.shutdown());
+};
