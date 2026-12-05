@@ -1,25 +1,36 @@
-export type GameEntity = { id: string; health: number; active: boolean };
+import { createWriteStream, existsSync, renameSync, unlinkSync } from 'fs';
+import { resolve } from 'path';
 
-export const mutateEntityState = <T extends GameEntity>(list: T[], id: string, patch: Partial<T>): T[] => {
-  return list.map((item) => (item.id === id ? { ...item, ...patch } : item));
-};
+interface LoggerConfig {
+  path: string;
+  maxSize: number;
+}
 
-export const calculateProbability = (chance: number): boolean => Math.random() < chance;
+export class GamingLogger {
+  private stream: any;
+  constructor(private config: LoggerConfig) {
+    this.rotate();
+    this.stream = createWriteStream(this.config.path, { flags: 'a' });
+  }
 
-export const debounceFrame = <F extends (...args: any[]) => void>(fn: F, limit: number) => {
-  let last = 0;
-  return (...args: Parameters<F>) => {
-    const now = Date.now();
-    if (now - last > limit) {
-      last = now;
-      fn(...args);
+  private rotate(): void {
+    if (existsSync(this.config.path)) {
+      const stats = require('fs').statSync(this.config.path);
+      if (stats.size > this.config.maxSize) {
+        const backup = `${this.config.path}.old`;
+        if (existsSync(backup)) unlinkSync(backup);
+        renameSync(this.config.path, backup);
+      }
     }
-  };
-};
+  }
 
-export const cycleThroughStates = <T>(states: T[], current: T): T => {
-  const index = states.indexOf(current);
-  return states[(index + 1) % states.length];
-};
+  public log(msg: string): void {
+    const entry = `[${new Date().toISOString()}] [DEV-TOOLKIT-91] ${msg}\n`;
+    this.stream.write(entry);
+  }
+}
 
-export const sanitizeInput = (input: string): string => input.replace(/[^a-z0-9_-]/gi, '').toLowerCase();
+export const logger = new GamingLogger({
+  path: resolve(__dirname, 'game.log'),
+  maxSize: 1024 * 1024 * 5
+});
