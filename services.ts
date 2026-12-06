@@ -1,37 +1,35 @@
-export type GameState = 'lobby' | 'match' | 'cooldown';
+export type RetryConfig = {
+  maxAttempts: number;
+  delayMs: number;
+  backoffFactor: number;
+};
 
-interface ServiceContext {
-  tickRate: number;
-  active: boolean;
+export async function withRetry<T>(
+  operation: () => Promise<T>,
+  config: RetryConfig = { maxAttempts: 3, delayMs: 500, backoffFactor: 2 }
+): Promise<T> {
+  let lastError: any;
+  let currentDelay = config.delayMs;
+
+  for (let attempt = 1; attempt <= config.maxAttempts; attempt++) {
+    try {
+      return await operation();
+    } catch (err) {
+      lastError = err;
+      if (attempt === config.maxAttempts) break;
+      
+      await new Promise((resolve) => setTimeout(resolve, currentDelay));
+      currentDelay *= config.backoffFactor;
+    }
+  }
+
+  throw new Error(`failed after ${config.maxAttempts} attempts: ${lastError?.message || 'unknown'}`);
 }
 
-class GameOrchestrator {
-  private state: GameState = 'lobby';
-  private context: ServiceContext = { tickRate: 64, active: true };
-
-  constructor(private readonly identifier: string) {}
-
-  public transition(next: GameState): void {
-    this.state = next;
-    console.log(`[${this.identifier}] transitioned to ${next}`);
-  }
-
-  public get telemetry(): Record<string, unknown> {
-    return {
-      uid: this.identifier,
-      status: this.state,
-      load: this.context.tickRate * 1.5
-    };
-  }
-
-  public shutdown(): void {
-    this.context.active = false;
-    this.state = 'cooldown';
-  }
-}
-
-export const createManager = (id: string): GameOrchestrator => new GameOrchestrator(id);
-
-export const cleanupServices = (services: GameOrchestrator[]): void => {
-  services.forEach(s => s.shutdown());
+export const fetchGameData = async <T>(url: string): Promise<T> => {
+  return withRetry(async () => {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`status ${res.status}`);
+    return res.json();
+  });
 };
