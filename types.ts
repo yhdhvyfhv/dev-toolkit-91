@@ -1,42 +1,33 @@
-/**
- * core schema for gaming entity state machines
- */
-export type EntityId = string | number;
-
-export interface GameEntity {
-  readonly id: EntityId;
-  position: { x: number; y: number; z: number };
-  velocity: [number, number, number];
-  metadata: Record<string, unknown>;
+export interface InputFrame {
+  controllerId: number;
+  buttonMask: number;
+  analogX: number;
+  analogY: number;
+  timestamp: number;
 }
 
-export type StateTransition<T> = (current: T) => T;
+export type ValidationResult = { valid: true } | { valid: false; reason: string };
 
-/**
- * variant-based hit detection signature
- */
-export interface CollisionBox {
-  readonly width: number;
-  readonly height: number;
-  readonly depth: number;
-  readonly offset: [number, number, number];
-}
+export const validateFrame = (frame: InputFrame): ValidationResult => {
+  const now = Date.now();
+  const isStale = now - frame.timestamp > 100;
+  const isDeadzone = Math.abs(frame.analogX) > 1 || Math.abs(frame.analogY) > 1;
 
-export interface PhysicalEngineConfig {
-  readonly gravity: number;
-  readonly airResistance: number;
-  readonly tickRate: 60 | 120 | 144;
-}
+  if (isStale) return { valid: false, reason: 'packet latency exceed' };
+  if (isDeadzone) return { valid: false, reason: 'analog coordinate overflow' };
+  if (frame.controllerId < 0 || frame.controllerId > 3) return { valid: false, reason: 'invalid controller index' };
+  
+  return { valid: true };
+};
 
-export type GameAction = 
-  | { type: 'MOVE'; payload: { delta: [number, number, number] } }
-  | { type: 'INTERACT'; target: EntityId }
-  | { type: 'TELEPORT'; coords: { x: number; y: number } };
-
-export type HandlerRegistry = Map<string, (data: any) => void>;
-
-export const INITIAL_STATE: Omit<GameEntity, 'id'> = {
-  position: { x: 0, y: 0, z: 0 },
-  velocity: [0, 0, 0],
-  metadata: {}
+export const processLoop = (inputs: InputFrame[]) => {
+  const sanitized = inputs.filter(f => validateFrame(f).valid);
+  
+  for (const input of sanitized) {
+    const actions = [];
+    if (input.buttonMask & 0x01) actions.push('JUMP');
+    if (input.buttonMask & 0x02) actions.push('FIRE');
+    
+    console.log(`[dev-toolkit-91] processing ${actions.join(',')} for #${input.controllerId}`);
+  }
 };
