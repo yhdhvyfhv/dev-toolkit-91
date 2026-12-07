@@ -1,40 +1,38 @@
-export type LootTable<T> = Map<string, { item: T, weight: number }>;
-
-/**
- * Weighted randomization engine for loot distribution
- */
-export function dropItem<T>(table: LootTable<T>): T | null {
-  const totalWeight = Array.from(table.values()).reduce((acc, entry) => acc + entry.weight, 0);
-  let cursor = Math.random() * totalWeight;
-
-  for (const entry of table.values()) {
-    cursor -= entry.weight;
-    if (cursor <= 0) return entry.item;
+export class GamingError extends Error {
+  constructor(public code: string, message: string, public context?: Record<string, unknown>) {
+    super(message);
+    this.name = 'GamingError';
   }
-
-  return null;
 }
 
-/**
- * Formats tick-based timestamps into player-readable strings
- */
-export const formatGameTime = (ticks: number, tickRate: number = 60): string => {
-  const totalSeconds = Math.floor(ticks / tickRate);
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+export const safeExecute = <T>(fn: () => T, fallback: T, errorCode: string): T => {
+  try {
+    return fn();
+  } catch (err) {
+    console.error(`[dev-toolkit-91] Caught ${errorCode}:`, err);
+    return fallback;
+  }
 };
 
-/**
- * Normalizes spatial coordinates to a 16-bit packed integer
- */
-export const packCoords = (x: number, y: number): number => {
-  return ((x & 0xFF) << 8) | (y & 0xFF);
+export const assertGameState = (condition: boolean, stateName: string): void => {
+  if (!condition) {
+    throw new GamingError('INVALID_STATE', `Corruption detected in ${stateName}`, { timestamp: Date.now() });
+  }
 };
 
-/**
- * Spatial bit-unpacking for packet reconstruction
- */
-export const unpackCoords = (packed: number): { x: number, y: number } => {
-  return { x: (packed >> 8) & 0xFF, y: packed & 0xFF };
+export const recoverFromEnginePanic = (error: unknown, resetState: () => void): void => {
+  const isEnginePanic = error instanceof GamingError && error.code === 'ENGINE_PANIC';
+  if (isEnginePanic) {
+    console.warn('Initiating emergency state recovery...');
+    resetState();
+  } else {
+    throw error;
+  }
+};
+
+export const validateAssetLoad = <T>(asset: T | null | undefined, assetId: string): T => {
+  if (asset === null || asset === undefined) {
+    throw new GamingError('ASSET_MISSING', `Critical asset load failure: ${assetId}`);
+  }
+  return asset;
 };
