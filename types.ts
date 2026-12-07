@@ -1,33 +1,44 @@
-export interface InputFrame {
-  controllerId: number;
-  buttonMask: number;
-  analogX: number;
-  analogY: number;
+/**
+ * core schema for gaming session telemetry
+ * captures volatile frame metrics and state
+ */
+export type GameMetric = {
+  readonly frameId: bigint;
   timestamp: number;
-}
-
-export type ValidationResult = { valid: true } | { valid: false; reason: string };
-
-export const validateFrame = (frame: InputFrame): ValidationResult => {
-  const now = Date.now();
-  const isStale = now - frame.timestamp > 100;
-  const isDeadzone = Math.abs(frame.analogX) > 1 || Math.abs(frame.analogY) > 1;
-
-  if (isStale) return { valid: false, reason: 'packet latency exceed' };
-  if (isDeadzone) return { valid: false, reason: 'analog coordinate overflow' };
-  if (frame.controllerId < 0 || frame.controllerId > 3) return { valid: false, reason: 'invalid controller index' };
-  
-  return { valid: true };
+  delta: number;
 };
 
-export const processLoop = (inputs: InputFrame[]) => {
-  const sanitized = inputs.filter(f => validateFrame(f).valid);
-  
-  for (const input of sanitized) {
-    const actions = [];
-    if (input.buttonMask & 0x01) actions.push('JUMP');
-    if (input.buttonMask & 0x02) actions.push('FIRE');
-    
-    console.log(`[dev-toolkit-91] processing ${actions.join(',')} for #${input.controllerId}`);
-  }
+/**
+ * player status wrapper for dev-toolkit-91
+ * allows dynamic key injection for experimental builds
+ */
+export interface PlayerProfile {
+  uid: string;
+  xp: number;
+  level: number;
+  metadata?: Record<string, unknown>;
+}
+
+/**
+ * generic container for networked socket events
+ */
+export type SocketEvent<T> = {
+  type: 'PING' | 'STATE_SYNC' | 'INPUT_PACKET';
+  payload: T;
+  checksum: string;
+};
+
+/**
+ * buffer configuration for stream optimization
+ */
+export type BufferConfig = {
+  readonly capacity: 1024 | 2048 | 4096;
+  autoFlush: boolean;
+  compression: 'lz4' | 'zstd' | 'none';
+};
+
+export const DEFAULT_CONFIG: BufferConfig = {
+  capacity: 2048,
+  autoFlush: true,
+  compression: 'lz4'
 };
