@@ -1,43 +1,29 @@
-type RecursivePartial<T> = {
-  [P in keyof T]?: T[P] extends object ? RecursivePartial<T[P]> : T[P];
+export type InputSchema<T> = (data: unknown) => T | never;
+
+export const validateInput = <T>(schema: InputSchema<T>, raw: unknown): T | null => {
+  try {
+    return schema(raw);
+  } catch (err) {
+    console.error(`[dev-toolkit-91] validation failure: ${err instanceof Error ? err.message : 'unknown constraint breach'}`);
+    return null;
+  }
 };
 
-export const loadConfig = <T extends object>(defaults: T, overrides: RecursivePartial<T>): T => {
-  const merge = (target: any, source: any): any => {
-    for (const key of Object.keys(source)) {
-      if (source[key] instanceof Object && key in target) {
-        Object.assign(source[key], merge(target[key], source[key]));
-      }
-    }
-    return { ...target, ...source };
-  };
-
-  const validated = merge({ ...defaults }, overrides);
-  
-  const proxyHandler: ProxyHandler<T> = {
-    get: (target, prop) => {
-      const val = (target as any)[prop];
-      if (val === undefined) {
-        throw new Error(`[dev-toolkit-91] config property ${String(prop)} is missing`);
-      }
-      return val;
-    }
-  };
-
-  return new Proxy(validated, proxyHandler);
+export const createBoundsGuard = (min: number, max: number): InputSchema<number> => (data: unknown) => {
+  const val = typeof data === 'number' ? data : NaN;
+  if (Number.isNaN(val) || val < min || val > max) {
+    throw new Error(`value ${val} outside gaming bounds [${min}, ${max}]`);
+  }
+  return val;
 };
 
-export interface GameConfig {
-  render: {
-    fps: number;
-    vsync: boolean;
-  };
-  audio: {
-    volume: number;
-  };
-}
-
-export const defaultGameConfig: GameConfig = {
-  render: { fps: 60, vsync: true },
-  audio: { volume: 0.8 }
+export const processMainLoop = <T>(data: unknown[], schema: InputSchema<T>, callback: (item: T) => void) => {
+  data.forEach((input) => {
+    const validated = validateInput(schema, input);
+    if (validated !== null) {
+      callback(validated);
+    } else {
+      console.warn('skipping frame due to integrity loss');
+    }
+  });
 };
