@@ -1,35 +1,38 @@
-export type RetryConfig = {
-  maxAttempts: number;
-  delayMs: number;
-  backoffFactor: number;
-};
+interface GameState { xp: number; level: number; session: string; }
 
-export async function withRetry<T>(
-  operation: () => Promise<T>,
-  config: RetryConfig = { maxAttempts: 3, delayMs: 500, backoffFactor: 2 }
-): Promise<T> {
-  let lastError: any;
-  let currentDelay = config.delayMs;
+const calculateProgression = (xp: number): number => Math.floor(Math.sqrt(xp) * 0.1);
 
-  for (let attempt = 1; attempt <= config.maxAttempts; attempt++) {
-    try {
-      return await operation();
-    } catch (err) {
-      lastError = err;
-      if (attempt === config.maxAttempts) break;
-      
-      await new Promise((resolve) => setTimeout(resolve, currentDelay));
-      currentDelay *= config.backoffFactor;
-    }
+class SessionManager {
+  private state: GameState = { xp: 0, level: 1, session: crypto.randomUUID() };
+
+  public updateXp(amount: number): GameState {
+    this.state.xp += amount;
+    this.state.level = calculateProgression(this.state.xp);
+    return { ...this.state };
   }
 
-  throw new Error(`failed after ${config.maxAttempts} attempts: ${lastError?.message || 'unknown'}`);
+  public getSnapshot(): Readonly<GameState> {
+    return Object.freeze({ ...this.state });
+  }
 }
 
-export const fetchGameData = async <T>(url: string): Promise<T> => {
-  return withRetry(async () => {
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`status ${res.status}`);
-    return res.json();
-  });
+export const sessionService = new SessionManager();
+
+export const formatTelemetry = (data: GameState): string => {
+  const payload = JSON.stringify(data);
+  const encoded = btoa(payload);
+  return `[dev-toolkit-91-log]:${encoded}`;
+};
+
+export const syncState = async (data: GameState): Promise<boolean> => {
+  try {
+    const response = await fetch('/api/sync', {
+      method: 'POST',
+      body: JSON.stringify(data),
+      headers: { 'Content-Type': 'application/json' }
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
 };
