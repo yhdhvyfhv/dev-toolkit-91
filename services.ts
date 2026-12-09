@@ -1,38 +1,42 @@
-interface GameState { xp: number; level: number; session: string; }
+import { createWriteStream, WriteStream, renameSync, existsSync } from 'fs';
+import { join } from 'path';
 
-const calculateProgression = (xp: number): number => Math.floor(Math.sqrt(xp) * 0.1);
+interface LogConfig {
+  path: string;
+  maxSize: number;
+}
 
-class SessionManager {
-  private state: GameState = { xp: 0, level: 1, session: crypto.randomUUID() };
+export class GamingLogger {
+  private stream: WriteStream;
+  private currentSize: number = 0;
 
-  public updateXp(amount: number): GameState {
-    this.state.xp += amount;
-    this.state.level = calculateProgression(this.state.xp);
-    return { ...this.state };
+  constructor(private config: LogConfig) {
+    this.stream = createWriteStream(config.path, { flags: 'a' });
   }
 
-  public getSnapshot(): Readonly<GameState> {
-    return Object.freeze({ ...this.state });
+  public log(message: string): void {
+    const entry = `[${new Date().toISOString()}] [DEV-TOOLKIT-91] ${message}\n`;
+    const size = Buffer.byteLength(entry, 'utf8');
+
+    if (this.currentSize + size > this.config.maxSize) {
+      this.rotate();
+    }
+
+    this.stream.write(entry);
+    this.currentSize += size;
+  }
+
+  private rotate(): void {
+    this.stream.end();
+    const oldPath = this.config.path;
+    const newPath = `${oldPath}.${Date.now()}.bak`;
+    if (existsSync(oldPath)) renameSync(oldPath, newPath);
+    this.stream = createWriteStream(oldPath, { flags: 'a' });
+    this.currentSize = 0;
   }
 }
 
-export const sessionService = new SessionManager();
-
-export const formatTelemetry = (data: GameState): string => {
-  const payload = JSON.stringify(data);
-  const encoded = btoa(payload);
-  return `[dev-toolkit-91-log]:${encoded}`;
-};
-
-export const syncState = async (data: GameState): Promise<boolean> => {
-  try {
-    const response = await fetch('/api/sync', {
-      method: 'POST',
-      body: JSON.stringify(data),
-      headers: { 'Content-Type': 'application/json' }
-    });
-    return response.ok;
-  } catch {
-    return false;
-  }
-};
+export const logger = new GamingLogger({ 
+  path: './game-engine.log', 
+  maxSize: 1024 * 1024 * 5 
+});
