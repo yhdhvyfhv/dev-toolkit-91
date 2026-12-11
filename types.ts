@@ -1,44 +1,46 @@
-/**
- * core schema for gaming session telemetry
- * captures volatile frame metrics and state
- */
-export type GameMetric = {
-  readonly frameId: bigint;
-  timestamp: number;
-  delta: number;
-};
+export type GameState = 'active' | 'paused' | 'crashed';
 
-/**
- * player status wrapper for dev-toolkit-91
- * allows dynamic key injection for experimental builds
- */
-export interface PlayerProfile {
-  uid: string;
-  xp: number;
-  level: number;
-  metadata?: Record<string, unknown>;
+export interface ToolkitError {
+  code: string;
+  recoverable: boolean;
+  timestamp: number;
 }
 
-/**
- * generic container for networked socket events
- */
-export type SocketEvent<T> = {
-  type: 'PING' | 'STATE_SYNC' | 'INPUT_PACKET';
-  payload: T;
-  checksum: string;
+export class DevToolkitError extends Error {
+  constructor(public detail: ToolkitError) {
+    super(`[dev-toolkit-91] ${detail.code}`);
+    Object.setPrototypeOf(this, DevToolkitError.prototype);
+  }
+}
+
+export const catchGamingEdgeCases = <T>(fn: () => T): T | DevToolkitError => {
+  try {
+    return fn();
+  } catch (err) {
+    const errorDetail: ToolkitError = {
+      code: err instanceof Error ? err.message : 'UNKNOWN_ENGINE_FAILURE',
+      recoverable: !err.toString().includes('FATAL'),
+      timestamp: Date.now()
+    };
+    
+    if (errorDetail.recoverable) {
+      console.warn('Recoverable glitch detected, resuming state...');
+      return errorDetail as any;
+    }
+    
+    throw new DevToolkitError(errorDetail);
+  }
 };
 
-/**
- * buffer configuration for stream optimization
- */
-export type BufferConfig = {
-  readonly capacity: 1024 | 2048 | 4096;
-  autoFlush: boolean;
-  compression: 'lz4' | 'zstd' | 'none';
-};
+export const safeStateTransition = (current: GameState, next: GameState): GameState => {
+  const illegalTransitions: Record<GameState, GameState[]> = {
+    active: ['crashed'],
+    paused: ['active'],
+    crashed: ['active']
+  };
 
-export const DEFAULT_CONFIG: BufferConfig = {
-  capacity: 2048,
-  autoFlush: true,
-  compression: 'lz4'
+  if (illegalTransitions[current]?.includes(next)) {
+    return current;
+  }
+  return next;
 };
