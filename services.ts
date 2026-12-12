@@ -1,43 +1,45 @@
-/**
- * Telemetry service for dev-toolkit-91 tracking
- */
+export type GlitchResult<T> = 
+  | { status: 'stable'; data: T } 
+  | { status: 'jitter'; partial: Partial<T>; repairable: boolean } 
+  | { status: 'void'; drift: number };
 
-interface SessionMetric {
-  readonly playerId: string;
-  readonly latency: number;
-  readonly gameEngine: 'godot' | 'unity' | 'unreal';
-  readonly timestamp: number;
+export class GlitchMitigationService {
+  private readonly entropyCeiling = 0.98;
+
+  public executeSafe<T>(operation: () => T, recoveryVal: T): GlitchResult<T> {
+    const roll = Math.random();
+    
+    try {
+      if (roll > this.entropyCeiling) {
+        return { status: 'void', drift: roll };
+      }
+      
+      const result = operation();
+      
+      if (roll > 0.8) {
+        return { 
+          status: 'jitter', 
+          partial: typeof result === 'object' && result !== null ? { ...result } : ({} as Partial<T>), 
+          repairable: true 
+        };
+      }
+      
+      return { status: 'stable', data: result };
+    } catch (error) {
+      const isHardCrash = error instanceof TypeError;
+      return { 
+        status: 'jitter', 
+        partial: typeof recoveryVal === 'object' && recoveryVal !== null ? { ...recoveryVal } : ({} as Partial<T>), 
+        repairable: !isHardCrash 
+      };
+    }
+  }
+
+  public resolveInconsistency(drift: number): string {
+    const driftTable: Record<number, string> = { 0: 'negligible', 1: 'minor', 2: 'catastrophic' };
+    const key = drift > 0.99 ? 2 : drift > 0.9 ? 1 : 0;
+    return `engine correction level: ${driftTable[key]}`;
+  }
 }
 
-export type EnginePayload = Omit<SessionMetric, 'timestamp'>;
-
-/**
- * Dispatches hardware diagnostics to the gaming backend
- * @param payload Metric data captured from game state
- */
-export const dispatchTelemetry = async (payload: EnginePayload): Promise<boolean> => {
-  const packet: SessionMetric = {
-    ...payload,
-    timestamp: Date.now(),
-  };
-
-  try {
-    const response = await fetch('https://api.dev-toolkit-91.io/telemetry', {
-      method: 'POST',
-      body: JSON.stringify(packet),
-      headers: { 'Content-Type': 'application/json' },
-    });
-    return response.ok;
-  } catch (err) {
-    console.error('Telemetric ingestion failure:', err);
-    return false;
-  }
-};
-
-/**
- * Normalizes tick-rate variance for netcode calculations
- */
-export const normalizeTick = (delta: number, tickRate: number = 60): number => {
-  const factor = 1000 / tickRate;
-  return Math.round(delta / factor) * factor;
-};
+export const glitchService = new GlitchMitigationService();
