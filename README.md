@@ -1,13 +1,13 @@
 # dev-toolkit-91
 
-A robust TypeScript-based utility library designed to streamline the development of high-performance gaming applications. This toolkit simplifies state management, entity component system (ECS) orchestration, and real-time game loop synchronization.
+A comprehensive TypeScript utility library designed to streamline game logic implementation and asset management. This toolkit provides high-performance modules for developers building 2D web-based gaming experiences.
 
 ## Features
 
-*   **High-Frequency State Sync:** Optimized observable patterns for tracking player health, inventory, and world data with minimal latency.
-*   **ECS Engine Core:** A modular Entity-Component-System framework that facilitates decoupled game logic and scalable object composition.
-*   **Input Normalization:** A unified abstraction layer for handling concurrent keyboard, mouse, and gamepad events across browsers.
-*   **Asset Lifecycle Hooks:** Integrated utilities for preloading, caching, and unloading graphical and audio assets during scene transitions.
+*   **Collision Detection Engine:** High-precision AABB and circular collision detection algorithms optimized for real-time loops.
+*   **Asset Preloader:** A robust promise-based manager for handling image, audio, and JSON manifest loading with progress tracking.
+*   **State Machine Manager:** A lightweight finite state machine implementation for managing complex player and entity behaviors.
+*   **Vector Math Utilities:** A collection of optimized vector operations for simplified physics and trajectory calculations.
 
 ## Installation
 
@@ -21,22 +21,25 @@ yarn add dev-toolkit-91
 
 ## Usage
 
-Initialize a game loop and integrate a basic entity manager to handle your game objects:
+Import the necessary modules into your game loop or component architecture:
 
 ```typescript
-import { GameLoop, EntityManager } from 'dev-toolkit-91';
+import { Collision, Vector2, StateMachine } from 'dev-toolkit-91';
 
-const entities = new EntityManager();
-const loop = new GameLoop((deltaTime) => {
-  entities.update(deltaTime);
-  entities.render();
-});
+// Initialize a vector for character movement
+const position = new Vector2(0, 0);
 
-loop.start();
+// Define collision boundaries
+const player = { x: 10, y: 10, width: 32, height: 32 };
+const wall = { x: 50, y: 10, width: 32, height: 32 };
+
+if (Collision.checkAABB(player, wall)) {
+  console.log("Collision detected!");
+}
 ```
 
 ## License
 
-![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
