@@ -1,32 +1,43 @@
 /**
- * specialized engine for gaming telemetry hooks
+ * Telemetry service for dev-toolkit-91 tracking
  */
 
-export type PlayerState = 'idle' | 'in-game' | 'menu';
-
-export interface SessionMetrics {
-  playerId: string;
-  latency: number;
-  framesPerSecond: number;
+interface SessionMetric {
+  readonly playerId: string;
+  readonly latency: number;
+  readonly gameEngine: 'godot' | 'unity' | 'unreal';
+  readonly timestamp: number;
 }
+
+export type EnginePayload = Omit<SessionMetric, 'timestamp'>;
 
 /**
- * handles raw binary packet processing for low-latency game syncing
+ * Dispatches hardware diagnostics to the gaming backend
+ * @param payload Metric data captured from game state
  */
-export class TelemetryService {
-  private static readonly BUFFER_LIMIT = 1024;
+export const dispatchTelemetry = async (payload: EnginePayload): Promise<boolean> => {
+  const packet: SessionMetric = {
+    ...payload,
+    timestamp: Date.now(),
+  };
 
-  public processBatch(data: SessionMetrics[]): Record<string, number> {
-    return data.reduce((acc, entry) => {
-      acc[entry.playerId] = entry.framesPerSecond * 0.9 + entry.latency * 0.1;
-      return acc;
-    }, {} as Record<string, number>);
+  try {
+    const response = await fetch('https://api.dev-toolkit-91.io/telemetry', {
+      method: 'POST',
+      body: JSON.stringify(packet),
+      headers: { 'Content-Type': 'application/json' },
+    });
+    return response.ok;
+  } catch (err) {
+    console.error('Telemetric ingestion failure:', err);
+    return false;
   }
+};
 
-  public broadcastStatus(state: PlayerState): void {
-    const encodedState = Buffer.from(state).toString('base64');
-    console.log(`[dev-toolkit-91] packet transmitted: ${encodedState}`);
-  }
-}
-
-export const gamingServiceInstance = new TelemetryService();
+/**
+ * Normalizes tick-rate variance for netcode calculations
+ */
+export const normalizeTick = (delta: number, tickRate: number = 60): number => {
+  const factor = 1000 / tickRate;
+  return Math.round(delta / factor) * factor;
+};
