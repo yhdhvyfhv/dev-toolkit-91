@@ -1,31 +1,44 @@
-export type GameEntity = { id: string; health: number; x: number; y: number };
+type GameTicker = () => boolean;
 
-export const clamp = (val: number, min: number, max: number): number => Math.max(min, Math.min(max, val));
+interface LootTable<T> {
+    items: T[];
+    weights: number[];
+}
 
-export const calculateDistance = (a: { x: number; y: number }, b: { x: number; y: number }): number => 
-  Math.hypot(b.x - a.x, b.y - a.y);
-
-export const throttleEntityUpdate = <T extends (...args: any[]) => any>(fn: T, limit: number) => {
-  let lastCall = 0;
-  return (...args: Parameters<T>): ReturnType<T> | void => {
-    const now = Date.now();
-    if (now - lastCall >= limit) {
-      lastCall = now;
-      return fn(...args);
+export function rollLoot<T>(table: LootTable<T>): T | null {
+    if (table.items.length !== table.weights.length || table.items.length === 0) {
+        return null;
     }
-  };
-};
-
-export const rollD20 = (modifier: number = 0): number => Math.floor(Math.random() * 20) + 1 + modifier;
-
-export const sanitizeEntityState = <T extends Record<string, any>>(entity: T): Partial<T> => {
-  const clean: any = {};
-  for (const key in entity) {
-    if (entity[key] !== null && entity[key] !== undefined) {
-      clean[key] = entity[key];
+    const totalWeight = table.weights.reduce((sum, w) => sum + w, 0);
+    let randomRoll = Math.random() * totalWeight;
+    
+    for (let i = 0; i < table.items.length; i++) {
+        if (randomRoll < table.weights[i]) {
+            return table.items[i];
+        }
+        randomRoll -= table.weights[i];
     }
-  }
-  return clean;
-};
+    return table.items[table.items.length - 1];
+}
 
-export const lerp = (start: number, end: number, alpha: number): number => start + (end - start) * alpha;
+export function createFrameThrottle(fps: number): GameTicker {
+    const interval = 1000 / fps;
+    let lastTime = 0;
+    
+    return () => {
+        const now = performance.now();
+        if (now - lastTime >= interval) {
+            lastTime = now - ((now - lastTime) % interval);
+            return true;
+        }
+        return false;
+    };
+}
+
+export function interpolateVector(start: [number, number], end: [number, number], alpha: number): [number, number] {
+    const clampedAlpha = Math.max(0, Math.min(1, alpha));
+    return [
+        start[0] + (end[0] - start[0]) * clampedAlpha,
+        start[1] + (end[1] - start[1]) * clampedAlpha
+    ];
+}
