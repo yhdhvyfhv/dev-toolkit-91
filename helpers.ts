@@ -1,29 +1,31 @@
-export type GameState = 'lobby' | 'playing' | 'paused' | 'gameover';
+export type GameEntity = { id: string; health: number; x: number; y: number };
 
-export const lerp = (start: number, end: number, alpha: number): number => 
-  start + (end - start) * Math.max(0, Math.min(1, alpha));
+export const clamp = (val: number, min: number, max: number): number => Math.max(min, Math.min(max, val));
 
-export const generateId = (prefix: string = 'dev'): string => 
-  `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+export const calculateDistance = (a: { x: number; y: number }, b: { x: number; y: number }): number => 
+  Math.hypot(b.x - a.x, b.y - a.y);
 
-export const throttle = <T extends (...args: any[]) => any>(fn: T, ms: number) => {
-  let last = 0;
-  return (...args: Parameters<T>) => {
+export const throttleEntityUpdate = <T extends (...args: any[]) => any>(fn: T, limit: number) => {
+  let lastCall = 0;
+  return (...args: Parameters<T>): ReturnType<T> | void => {
     const now = Date.now();
-    if (now - last >= ms) {
-      last = now;
+    if (now - lastCall >= limit) {
+      lastCall = now;
       return fn(...args);
     }
   };
 };
 
-export const validatePlayerScore = (score: unknown): number => {
-  const parsed = typeof score === 'number' ? score : parseFloat(String(score));
-  return isNaN(parsed) || parsed < 0 ? 0 : Math.floor(parsed);
+export const rollD20 = (modifier: number = 0): number => Math.floor(Math.random() * 20) + 1 + modifier;
+
+export const sanitizeEntityState = <T extends Record<string, any>>(entity: T): Partial<T> => {
+  const clean: any = {};
+  for (const key in entity) {
+    if (entity[key] !== null && entity[key] !== undefined) {
+      clean[key] = entity[key];
+    }
+  }
+  return clean;
 };
 
-export const shuffleArray = <T>(arr: T[]): T[] => 
-  [...arr].sort(() => Math.random() - 0.5);
-
-export const compose = <T>(...fns: Array<(arg: T) => T>) => 
-  (val: T) => fns.reduce((acc, fn) => fn(acc), val);
+export const lerp = (start: number, end: number, alpha: number): number => start + (end - start) * alpha;
