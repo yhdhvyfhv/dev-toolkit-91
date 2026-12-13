@@ -1,25 +1,29 @@
-type RecursivePartial<T> = {
-  [P in keyof T]?: T[P] extends (infer U)[] ? RecursivePartial<U>[] : T[P] extends object ? RecursivePartial<T[P]> : T[P];
-};
+export type GameState = 'lobby' | 'playing' | 'paused' | 'gameover';
 
-export const loadConfig = <T extends object>(defaults: T, overrides: RecursivePartial<T> = {}): T => {
-  const merge = (target: any, source: any): any => {
-    for (const key of Object.keys(source)) {
-      if (source[key] instanceof Object && key in target) {
-        Object.assign(source[key], merge(target[key], source[key]));
-      }
+export const lerp = (start: number, end: number, alpha: number): number => 
+  start + (end - start) * Math.max(0, Math.min(1, alpha));
+
+export const generateId = (prefix: string = 'dev'): string => 
+  `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+
+export const throttle = <T extends (...args: any[]) => any>(fn: T, ms: number) => {
+  let last = 0;
+  return (...args: Parameters<T>) => {
+    const now = Date.now();
+    if (now - last >= ms) {
+      last = now;
+      return fn(...args);
     }
-    return { ...target, ...source };
   };
-  return merge(defaults, overrides);
 };
 
-export interface GameSettings {
-  audio: { volume: number; sfx: boolean };
-  graphics: { resolution: string; fps: number };
-}
-
-export const defaultSettings: GameSettings = {
-  audio: { volume: 80, sfx: true },
-  graphics: { resolution: '1920x1080', fps: 60 }
+export const validatePlayerScore = (score: unknown): number => {
+  const parsed = typeof score === 'number' ? score : parseFloat(String(score));
+  return isNaN(parsed) || parsed < 0 ? 0 : Math.floor(parsed);
 };
+
+export const shuffleArray = <T>(arr: T[]): T[] => 
+  [...arr].sort(() => Math.random() - 0.5);
+
+export const compose = <T>(...fns: Array<(arg: T) => T>) => 
+  (val: T) => fns.reduce((acc, fn) => fn(acc), val);
