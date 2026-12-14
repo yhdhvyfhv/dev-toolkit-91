@@ -1,46 +1,23 @@
-export type GameState = 'active' | 'paused' | 'crashed';
-
-export interface ToolkitError {
-  code: string;
-  recoverable: boolean;
-  timestamp: number;
-}
-
-export class DevToolkitError extends Error {
-  constructor(public detail: ToolkitError) {
-    super(`[dev-toolkit-91] ${detail.code}`);
-    Object.setPrototypeOf(this, DevToolkitError.prototype);
+export type GameInput = { action: 'move' | 'attack' | 'idle'; payload?: Record<string, unknown>; timestamp: number; };
+export type ValidationResult = { valid: boolean; reason?: string; };
+export function validateInput(input: unknown): ValidationResult {
+  if (!input || typeof input !== 'object') return { valid: false, reason: 'Input must be an object' };
+  const { action, timestamp } = input as Record<string, unknown>;
+  if (typeof action !== 'string' || !['move', 'attack', 'idle'].includes(action)) {
+    return { valid: false, reason: 'Invalid action type' };
   }
+  if (typeof timestamp !== 'number' || isNaN(timestamp)) {
+    return { valid: false, reason: 'Timestamp must be a number' };
+  }
+  return { valid: true };
 }
-
-export const catchGamingEdgeCases = <T>(fn: () => T): T | DevToolkitError => {
-  try {
-    return fn();
-  } catch (err) {
-    const errorDetail: ToolkitError = {
-      code: err instanceof Error ? err.message : 'UNKNOWN_ENGINE_FAILURE',
-      recoverable: !err.toString().includes('FATAL'),
-      timestamp: Date.now()
-    };
-    
-    if (errorDetail.recoverable) {
-      console.warn('Recoverable glitch detected, resuming state...');
-      return errorDetail as any;
+export function processGameLoop(inputs: unknown[]): GameInput[] {
+  const validQueue: GameInput[] = [];
+  for (const raw of inputs) {
+    const res = validateInput(raw);
+    if (res.valid) {
+      validQueue.push(raw as GameInput);
     }
-    
-    throw new DevToolkitError(errorDetail);
   }
-};
-
-export const safeStateTransition = (current: GameState, next: GameState): GameState => {
-  const illegalTransitions: Record<GameState, GameState[]> = {
-    active: ['crashed'],
-    paused: ['active'],
-    crashed: ['active']
-  };
-
-  if (illegalTransitions[current]?.includes(next)) {
-    return current;
-  }
-  return next;
-};
+  return validQueue;
+}
