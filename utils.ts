@@ -1,38 +1,39 @@
-export class GamingError extends Error {
-  constructor(public code: string, message: string, public context?: Record<string, unknown>) {
-    super(message);
-    this.name = 'GamingError';
-  }
+export type LootRarity = 'common' | 'rare' | 'epic' | 'legendary';
+
+export interface LootItem {
+  id: string;
+  name: string;
+  rarity: LootRarity;
+  dropRate: number;
 }
 
-export const safeExecute = <T>(fn: () => T, fallback: T, errorCode: string): T => {
-  try {
-    return fn();
-  } catch (err) {
-    console.error(`[dev-toolkit-91] Caught ${errorCode}:`, err);
-    return fallback;
+export const rollLootTable = <T extends LootItem>(table: T[]): T | null => {
+  const totalWeight = table.reduce((sum, item) => sum + item.dropRate, 0);
+  let roll = Math.random() * totalWeight;
+  
+  for (const item of table) {
+    if (roll < item.dropRate) return item;
+    roll -= item.dropRate;
   }
+  return table[table.length - 1] || null;
 };
 
-export const assertGameState = (condition: boolean, stateName: string): void => {
-  if (!condition) {
-    throw new GamingError('INVALID_STATE', `Corruption detected in ${stateName}`, { timestamp: Date.now() });
-  }
+export const formatCooldown = (ms: number): string => {
+  const secs = Math.ceil(ms / 1000);
+  const mins = Math.floor(secs / 60);
+  const remSecs = secs % 60;
+  return mins > 0 ? `${mins}m ${remSecs}s` : `${remSecs}s`;
 };
 
-export const recoverFromEnginePanic = (error: unknown, resetState: () => void): void => {
-  const isEnginePanic = error instanceof GamingError && error.code === 'ENGINE_PANIC';
-  if (isEnginePanic) {
-    console.warn('Initiating emergency state recovery...');
-    resetState();
-  } else {
-    throw error;
-  }
-};
-
-export const validateAssetLoad = <T>(asset: T | null | undefined, assetId: string): T => {
-  if (asset === null || asset === undefined) {
-    throw new GamingError('ASSET_MISSING', `Critical asset load failure: ${assetId}`);
-  }
-  return asset;
+export const memoizeSkillCheck = <Args extends unknown[], R>(
+  fn: (...args: Args) => R
+): ((...args: Args) => R) => {
+  const cache = new Map<string, R>();
+  return (...args: Args): R => {
+    const key = JSON.stringify(args);
+    if (cache.has(key)) return cache.get(key)!;
+    const result = fn(...args);
+    cache.set(key, result);
+    return result;
+  };
 };
