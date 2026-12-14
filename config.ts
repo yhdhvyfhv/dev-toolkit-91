@@ -1,39 +1,27 @@
-export interface GameConfig {
+interface GameConfig {
   renderScale: number;
-  maxPlayers: number;
-  enableAntiAliasing: boolean;
+  audioVolume: number;
   debugMode: boolean;
 }
 
-const DEFAULT_SETTINGS: GameConfig = {
+const DEFAULT_CONFIG: GameConfig = {
   renderScale: 1.0,
-  maxPlayers: 32,
-  enableAntiAliasing: true,
-  debugMode: false,
+  audioVolume: 0.8,
+  debugMode: false
 };
 
-export const loadConfiguration = <T extends Partial<GameConfig>>(override: T): GameConfig => {
-  return Object.assign({}, DEFAULT_SETTINGS, override);
-};
-
-export const getEnvironmentVariable = (key: string): string | null => {
-  return (typeof process !== 'undefined' && process.env[key]) ? process.env[key]! : null;
-};
-
-export const initConfig = (input: Partial<GameConfig> = {}): GameConfig => {
-  const envScale = getEnvironmentVariable('RENDER_SCALE');
-  const config = loadConfiguration(input);
+/**
+ * Overwrites defaults with user input using a functional cascade
+ * for flexible game setting injection in dev-toolkit-91.
+ */
+export function loadConfig(userOverride: Partial<GameConfig>): GameConfig {
+  const config = { ...DEFAULT_CONFIG, ...userOverride };
   
-  if (envScale) {
-    config.renderScale = parseFloat(envScale);
-  }
-
-  return new Proxy(config, {
-    get(target, prop: keyof GameConfig) {
-      if (!(prop in target)) {
-        console.warn(`[dev-toolkit-91] access to undefined config: ${String(prop)}`);
-      }
-      return target[prop];
-    }
+  return Object.freeze({
+    ...config,
+    renderScale: Math.max(0.1, Math.min(2.0, config.renderScale)),
+    audioVolume: Math.max(0, Math.min(1, config.audioVolume))
   });
-};
+}
+
+export const activeConfig = loadConfig({});
