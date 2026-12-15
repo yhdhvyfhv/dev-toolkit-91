@@ -1,39 +1,23 @@
-export type LootRarity = 'common' | 'rare' | 'epic' | 'legendary';
+export type RetryConfig = { attempts: number; delay: number };
 
-export interface LootItem {
-  id: string;
-  name: string;
-  rarity: LootRarity;
-  dropRate: number;
-}
-
-export const rollLootTable = <T extends LootItem>(table: T[]): T | null => {
-  const totalWeight = table.reduce((sum, item) => sum + item.dropRate, 0);
-  let roll = Math.random() * totalWeight;
-  
-  for (const item of table) {
-    if (roll < item.dropRate) return item;
-    roll -= item.dropRate;
+export const retryOperation = async <T>(
+  op: () => Promise<T>,
+  { attempts, delay }: RetryConfig = { attempts: 3, delay: 1000 }
+): Promise<T> => {
+  let lastError: unknown;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      return await op();
+    } catch (err) {
+      lastError = err;
+      if (i < attempts - 1) {
+        await new Promise((resolve) => setTimeout(resolve, delay * Math.pow(2, i)));
+      }
+    }
   }
-  return table[table.length - 1] || null;
+  throw lastError;
 };
 
-export const formatCooldown = (ms: number): string => {
-  const secs = Math.ceil(ms / 1000);
-  const mins = Math.floor(secs / 60);
-  const remSecs = secs % 60;
-  return mins > 0 ? `${mins}m ${remSecs}s` : `${remSecs}s`;
-};
-
-export const memoizeSkillCheck = <Args extends unknown[], R>(
-  fn: (...args: Args) => R
-): ((...args: Args) => R) => {
-  const cache = new Map<string, R>();
-  return (...args: Args): R => {
-    const key = JSON.stringify(args);
-    if (cache.has(key)) return cache.get(key)!;
-    const result = fn(...args);
-    cache.set(key, result);
-    return result;
-  };
+export const executeGamingRequest = async <T>(req: () => Promise<T>): Promise<T> => {
+  return await retryOperation(req, { attempts: 5, delay: 500 });
 };
