@@ -1,45 +1,26 @@
-export type GlitchResult<T> = 
-  | { status: 'stable'; data: T } 
-  | { status: 'jitter'; partial: Partial<T>; repairable: boolean } 
-  | { status: 'void'; drift: number };
+interface GameInput { type: string; payload: number; timestamp: number; }
 
-export class GlitchMitigationService {
-  private readonly entropyCeiling = 0.98;
+const validate = (input: unknown): input is GameInput => {
+  return (
+    typeof input === 'object' && input !== null &&
+    'type' in input && typeof (input as any).type === 'string' &&
+    'payload' in input && Number.isFinite((input as any).payload) &&
+    'timestamp' in input && (input as any).timestamp <= Date.now()
+  );
+};
 
-  public executeSafe<T>(operation: () => T, recoveryVal: T): GlitchResult<T> {
-    const roll = Math.random();
-    
-    try {
-      if (roll > this.entropyCeiling) {
-        return { status: 'void', drift: roll };
-      }
-      
-      const result = operation();
-      
-      if (roll > 0.8) {
-        return { 
-          status: 'jitter', 
-          partial: typeof result === 'object' && result !== null ? { ...result } : ({} as Partial<T>), 
-          repairable: true 
-        };
-      }
-      
-      return { status: 'stable', data: result };
-    } catch (error) {
-      const isHardCrash = error instanceof TypeError;
-      return { 
-        status: 'jitter', 
-        partial: typeof recoveryVal === 'object' && recoveryVal !== null ? { ...recoveryVal } : ({} as Partial<T>), 
-        repairable: !isHardCrash 
-      };
+export const processGameLoop = (rawQueue: unknown[]): void => {
+  const tickProcessor = (data: unknown) => {
+    if (!validate(data)) {
+      console.warn('Malformed frame dropped: skipping tick.');
+      return;
     }
-  }
+    const { type, payload } = data;
+    console.log(`Processing ${type} at ${payload}ms offset.`);
+  };
 
-  public resolveInconsistency(drift: number): string {
-    const driftTable: Record<number, string> = { 0: 'negligible', 1: 'minor', 2: 'catastrophic' };
-    const key = drift > 0.99 ? 2 : drift > 0.9 ? 1 : 0;
-    return `engine correction level: ${driftTable[key]}`;
-  }
-}
+  rawQueue.forEach(tickProcessor);
+};
 
-export const glitchService = new GlitchMitigationService();
+const buffer: unknown[] = [{ type: 'MOVE', payload: 120, timestamp: Date.now() }];
+processGameLoop(buffer);
