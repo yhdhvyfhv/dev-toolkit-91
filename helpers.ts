@@ -1,44 +1,33 @@
-type GameTicker = () => boolean;
+export type LootRarity = 'trash' | 'common' | 'epic' | 'legendary';
 
-interface LootTable<T> {
-    items: T[];
-    weights: number[];
+export interface LootItem {
+  readonly id: string;
+  name: string;
+  rarity: LootRarity;
+  powerLevel: number;
 }
 
-export function rollLoot<T>(table: LootTable<T>): T | null {
-    if (table.items.length !== table.weights.length || table.items.length === 0) {
-        return null;
-    }
-    const totalWeight = table.weights.reduce((sum, w) => sum + w, 0);
-    let randomRoll = Math.random() * totalWeight;
-    
-    for (let i = 0; i < table.items.length; i++) {
-        if (randomRoll < table.weights[i]) {
-            return table.items[i];
-        }
-        randomRoll -= table.weights[i];
-    }
-    return table.items[table.items.length - 1];
+export type DropTable = Record<LootRarity, number>;
+
+export function rollLoot(table: DropTable, seed: number = Math.random()): LootItem {
+  const normalized = Object.entries(table).reduce((acc, [k, v]) => { 
+    const last = acc[acc.length - 1]?.[1] ?? 0;
+    return [...acc, [k as LootRarity, v + last] as const];
+  }, [] as readonly (readonly [LootRarity, number])[]);
+  
+  const maxVal = normalized[normalized.length - 1]?.[1] ?? 1;
+  const roll = (seed * 9301 + 49297) % 233280 / 233280 * maxVal;
+  
+  const [chosenRarity = 'common'] = normalized.find(([_, threshold]) => roll <= threshold) ?? [];
+  
+  return {
+    id: `loot_${Math.floor(seed * 1e9).toString(36)}`,
+    name: `${chosenRarity.toUpperCase()} Relic`,
+    rarity: chosenRarity,
+    powerLevel: Math.floor(seed * 100) + (chosenRarity === 'legendary' ? 500 : 0)
+  };
 }
 
-export function createFrameThrottle(fps: number): GameTicker {
-    const interval = 1000 / fps;
-    let lastTime = 0;
-    
-    return () => {
-        const now = performance.now();
-        if (now - lastTime >= interval) {
-            lastTime = now - ((now - lastTime) % interval);
-            return true;
-        }
-        return false;
-    };
-}
-
-export function interpolateVector(start: [number, number], end: [number, number], alpha: number): [number, number] {
-    const clampedAlpha = Math.max(0, Math.min(1, alpha));
-    return [
-        start[0] + (end[0] - start[0]) * clampedAlpha,
-        start[1] + (end[1] - start[1]) * clampedAlpha
-    ];
+export function aggregatePower(inventory: readonly LootItem[]): number {
+  return inventory.reduce((sum, item) => sum + item.powerLevel * ({ trash: 0.1, common: 1, epic: 2.5, legendary: 10 }[item.rarity]), 0);
 }
