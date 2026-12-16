@@ -1,26 +1,31 @@
-interface GameInput { type: string; payload: number; timestamp: number; }
+interface GameInput { action: string; timestamp: number; payload: Record<string, unknown>; }
 
-const validate = (input: unknown): input is GameInput => {
-  return (
-    typeof input === 'object' && input !== null &&
-    'type' in input && typeof (input as any).type === 'string' &&
-    'payload' in input && Number.isFinite((input as any).payload) &&
-    'timestamp' in input && (input as any).timestamp <= Date.now()
-  );
-};
+const VALID_ACTIONS = new Set(['MOVE', 'ATTACK', 'INTERACT', 'JUMP']);
 
-export const processGameLoop = (rawQueue: unknown[]): void => {
-  const tickProcessor = (data: unknown) => {
-    if (!validate(data)) {
-      console.warn('Malformed frame dropped: skipping tick.');
-      return;
+export class InputProcessor {
+  private validate(input: unknown): input is GameInput {
+    if (typeof input !== 'object' || input === null) return false;
+    const { action, timestamp, payload } = input as any;
+    return (
+      typeof action === 'string' && VALID_ACTIONS.has(action) &&
+      typeof timestamp === 'number' && Number.isFinite(timestamp) &&
+      typeof payload === 'object' && payload !== null
+    );
+  }
+
+  public processLoop(queue: unknown[]): void {
+    for (const rawInput of queue) {
+      if (!this.validate(rawInput)) {
+        console.error('Malformed packet dropped:', rawInput);
+        continue;
+      }
+      this.dispatch(rawInput);
     }
-    const { type, payload } = data;
-    console.log(`Processing ${type} at ${payload}ms offset.`);
-  };
+  }
 
-  rawQueue.forEach(tickProcessor);
-};
-
-const buffer: unknown[] = [{ type: 'MOVE', payload: 120, timestamp: Date.now() }];
-processGameLoop(buffer);
+  private dispatch(input: GameInput): void {
+    const delta = Date.now() - input.timestamp;
+    if (delta > 5000) return;
+    console.log(`Executing ${input.action} with ${JSON.stringify(input.payload)}`);
+  }
+}
