@@ -1,31 +1,32 @@
-interface GameInput { action: string; timestamp: number; payload: Record<string, unknown>; }
+import * as fs from 'fs';
+import * as path from 'path';
 
-const VALID_ACTIONS = new Set(['MOVE', 'ATTACK', 'INTERACT', 'JUMP']);
+export class TelemetryLogger {
+  private currentFile: string;
+  private maxBytes: number;
 
-export class InputProcessor {
-  private validate(input: unknown): input is GameInput {
-    if (typeof input !== 'object' || input === null) return false;
-    const { action, timestamp, payload } = input as any;
-    return (
-      typeof action === 'string' && VALID_ACTIONS.has(action) &&
-      typeof timestamp === 'number' && Number.isFinite(timestamp) &&
-      typeof payload === 'object' && payload !== null
-    );
+  constructor(private logDir: string = './logs', maxMb: number = 5) {
+    this.maxBytes = maxMb * 1024 * 1024;
+    if (!fs.existsSync(this.logDir)) fs.mkdirSync(this.logDir, { recursive: true });
+    this.currentFile = path.join(this.logDir, `session_${Date.now()}.log`);
   }
 
-  public processLoop(queue: unknown[]): void {
-    for (const rawInput of queue) {
-      if (!this.validate(rawInput)) {
-        console.error('Malformed packet dropped:', rawInput);
-        continue;
+  public log(event: string, data: Record<string, unknown>): void {
+    const payload = JSON.stringify({ t: performance.now(), event, data }) + '\n';
+    this.rotateIfNeeded(Buffer.byteLength(payload));
+    fs.appendFileSync(this.currentFile, payload, 'utf8');
+  }
+
+  private rotateIfNeeded(incomingBytes: number): void {
+    try {
+      const stats = fs.statSync(this.currentFile);
+      if (stats.size + incomingBytes > this.maxBytes) {
+        const archivedName = this.currentFile.replace('.log', `_${Math.floor(performance.now())}.archive`);
+        fs.renameSync(this.currentFile, archivedName);
+        this.currentFile = path.join(this.logDir, `session_${Date.now()}.log`);
       }
-      this.dispatch(rawInput);
+    } catch {
+      // Fresh start if stat fails
     }
-  }
-
-  private dispatch(input: GameInput): void {
-    const delta = Date.now() - input.timestamp;
-    if (delta > 5000) return;
-    console.log(`Executing ${input.action} with ${JSON.stringify(input.payload)}`);
   }
 }
