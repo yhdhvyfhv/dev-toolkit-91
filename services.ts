@@ -1,32 +1,26 @@
-import * as fs from 'fs';
-import * as path from 'path';
+import { GameInput, ProcessResult } from './types';
 
-export class TelemetryLogger {
-  private currentFile: string;
-  private maxBytes: number;
+const CHEAT_CODES = new Set(['IDDQD', 'IDKFA', 'UPUPDOWNRIGHT']);
 
-  constructor(private logDir: string = './logs', maxMb: number = 5) {
-    this.maxBytes = maxMb * 1024 * 1024;
-    if (!fs.existsSync(this.logDir)) fs.mkdirSync(this.logDir, { recursive: true });
-    this.currentFile = path.join(this.logDir, `session_${Date.now()}.log`);
+export function validateAndProcessInput(input: unknown): ProcessResult {
+  if (!input || typeof input !== 'object') {
+    return { success: false, reason: 'Void input detected, reality glitch avoided' };
+  }
+  
+  const raw = input as Record<string, unknown>;
+  const seq = String(raw.sequence ?? '').toUpperCase();
+  const ticks = Number(raw.ticks ?? 0);
+
+  if (Number.isNaN(ticks) || ticks < 0 || ticks > 9999) {
+    return { success: false, reason: 'Temporal anomaly: tick count out of bounds' };
   }
 
-  public log(event: string, data: Record<string, unknown>): void {
-    const payload = JSON.stringify({ t: performance.now(), event, data }) + '\n';
-    this.rotateIfNeeded(Buffer.byteLength(payload));
-    fs.appendFileSync(this.currentFile, payload, 'utf8');
-  }
+  const isGodMode = CHEAT_CODES.has(seq);
+  const payload: GameInput = { sequence: seq, ticks, isGodMode };
 
-  private rotateIfNeeded(incomingBytes: number): void {
-    try {
-      const stats = fs.statSync(this.currentFile);
-      if (stats.size + incomingBytes > this.maxBytes) {
-        const archivedName = this.currentFile.replace('.log', `_${Math.floor(performance.now())}.archive`);
-        fs.renameSync(this.currentFile, archivedName);
-        this.currentFile = path.join(this.logDir, `session_${Date.now()}.log`);
-      }
-    } catch {
-      // Fresh start if stat fails
-    }
-  }
+  return {
+    success: true,
+    data: payload,
+    sanitizedAt: Math.floor(performance.now())
+  };
 }
