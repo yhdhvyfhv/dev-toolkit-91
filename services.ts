@@ -1,26 +1,34 @@
-import { GameInput, ProcessResult } from './types';
+export type GameEntity = { id: string; health: number; active: boolean };
 
-const CHEAT_CODES = new Set(['IDDQD', 'IDKFA', 'UPUPDOWNRIGHT']);
+export const mutateEntityState = <T extends GameEntity>(entities: T[], id: string, patch: Partial<T>): T[] => 
+  entities.map(e => e.id === id ? { ...e, ...patch } : e);
 
-export function validateAndProcessInput(input: unknown): ProcessResult {
-  if (!input || typeof input !== 'object') {
-    return { success: false, reason: 'Void input detected, reality glitch avoided' };
+export const calculateCritChance = (luck: number, base: number = 0.05): number => 
+  Math.min(base + (Math.log1p(luck) * 0.1), 1.0);
+
+export const spawnQueue = <T>(items: T[], limit: number): T[][] => {
+  const chunks: T[][] = [];
+  for (let i = 0; i < items.length; i += limit) {
+    chunks.push(items.slice(i, i + limit));
   }
-  
-  const raw = input as Record<string, unknown>;
-  const seq = String(raw.sequence ?? '').toUpperCase();
-  const ticks = Number(raw.ticks ?? 0);
+  return chunks;
+};
 
-  if (Number.isNaN(ticks) || ticks < 0 || ticks > 9999) {
-    return { success: false, reason: 'Temporal anomaly: tick count out of bounds' };
-  }
+export const memoizeSession = <T extends (...args: any[]) => any>(fn: T): T => {
+  const cache = new Map<string, ReturnType<T>>();
+  return ((...args: any[]) => {
+    const key = JSON.stringify(args);
+    if (cache.has(key)) return cache.get(key);
+    const result = fn(...args);
+    cache.set(key, result);
+    return result;
+  }) as T;
+};
 
-  const isGodMode = CHEAT_CODES.has(seq);
-  const payload: GameInput = { sequence: seq, ticks, isGodMode };
-
-  return {
-    success: true,
-    data: payload,
-    sanitizedAt: Math.floor(performance.now())
+export const debounceInput = (callback: Function, wait: number) => {
+  let timeoutId: ReturnType<typeof setTimeout>;
+  return (...args: any[]) => {
+    clearTimeout(timeoutId);
+    timeoutId = setTimeout(() => callback(...args), wait);
   };
-}
+};
