@@ -1,27 +1,30 @@
-interface GameConfig {
-  renderScale: number;
+export interface GameConfig {
+  resolution: [number, number];
+  fpsLimit: number;
   audioVolume: number;
   debugMode: boolean;
 }
 
-const DEFAULT_CONFIG: GameConfig = {
-  renderScale: 1.0,
+const DEFAULTS: GameConfig = {
+  resolution: [1920, 1080],
+  fpsLimit: 144,
   audioVolume: 0.8,
   debugMode: false
 };
 
-/**
- * Overwrites defaults with user input using a functional cascade
- * for flexible game setting injection in dev-toolkit-91.
- */
-export function loadConfig(userOverride: Partial<GameConfig>): GameConfig {
-  const config = { ...DEFAULT_CONFIG, ...userOverride };
-  
-  return Object.freeze({
-    ...config,
-    renderScale: Math.max(0.1, Math.min(2.0, config.renderScale)),
-    audioVolume: Math.max(0, Math.min(1, config.audioVolume))
+export const loadConfig = (userConfig?: Partial<GameConfig>): GameConfig => {
+  const proxy = new Proxy({ ...DEFAULTS, ...userConfig }, {
+    get(target, prop: keyof GameConfig) {
+      return target[prop] ?? DEFAULTS[prop];
+    },
+    set(target, prop: keyof GameConfig, value) {
+      if (prop === 'fpsLimit' && (value < 30 || value > 360)) {
+        throw new RangeError('Invalid FPS boundary for gaming viewport');
+      }
+      target[prop] = value;
+      return true;
+    }
   });
-}
-
-export const activeConfig = loadConfig({});
+  
+  return proxy;
+};
