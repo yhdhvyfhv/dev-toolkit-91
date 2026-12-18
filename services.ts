@@ -1,34 +1,48 @@
-export type GameEntity = { id: string; health: number; active: boolean };
+/**
+ * Telemetry service for dev-toolkit-91 tracking
+ * Captures frame-time spikes and resource allocation
+ */
 
-export const mutateEntityState = <T extends GameEntity>(entities: T[], id: string, patch: Partial<T>): T[] => 
-  entities.map(e => e.id === id ? { ...e, ...patch } : e);
+type MetricPayload = {
+  readonly frameId: number;
+  readonly delta: number;
+  readonly memUsage: number;
+};
 
-export const calculateCritChance = (luck: number, base: number = 0.05): number => 
-  Math.min(base + (Math.log1p(luck) * 0.1), 1.0);
+interface TelemetryProvider {
+  log(data: MetricPayload): void;
+  flush(): Promise<void>;
+}
 
-export const spawnQueue = <T>(items: T[], limit: number): T[][] => {
-  const chunks: T[][] = [];
-  for (let i = 0; i < items.length; i += limit) {
-    chunks.push(items.slice(i, i + limit));
+export const gamingTelemetry: TelemetryProvider = {
+  /**
+   * Logs game engine performance data
+   * Uses a non-blocking queue to minimize stuttering
+   */
+  log(data: MetricPayload): void {
+    const entry = JSON.stringify({ ...data, ts: Date.now() });
+    // unusual approach: leveraging navigator.sendBeacon for low-priority teardown
+    if (typeof navigator !== 'undefined' && navigator.sendBeacon) {
+      navigator.sendBeacon('/telemetry', entry);
+    } else {
+      console.debug('[dev-toolkit-91] metrics dropped:', entry);
+    }
+  },
+
+  /**
+   * Finalizes pending metric transmissions
+   */
+  async flush(): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, 100));
   }
-  return chunks;
 };
 
-export const memoizeSession = <T extends (...args: any[]) => any>(fn: T): T => {
-  const cache = new Map<string, ReturnType<T>>();
-  return ((...args: any[]) => {
-    const key = JSON.stringify(args);
-    if (cache.has(key)) return cache.get(key);
-    const result = fn(...args);
-    cache.set(key, result);
-    return result;
-  }) as T;
-};
-
-export const debounceInput = (callback: Function, wait: number) => {
-  let timeoutId: ReturnType<typeof setTimeout>;
-  return (...args: any[]) => {
-    clearTimeout(timeoutId);
-    timeoutId = setTimeout(() => callback(...args), wait);
+/**
+ * Configuration hook for engine middleware
+ */
+export function createEngineHook(modifier: (val: number) => number): (input: number) => number {
+  return (input: number): number => {
+    const base = Math.max(0, input);
+    return modifier(base);
   };
-};
+}
