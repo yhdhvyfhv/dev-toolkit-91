@@ -1,26 +1,44 @@
-export async function retryable<T>(fn: () => Promise<T>, attempts: number = 3, delay: number = 1000): Promise<T> {
-  let lastError: unknown;
-  for (let i = 0; i < attempts; i++) {
-    try {
-      return await fn();
-    } catch (err) {
-      lastError = err;
-      if (i < attempts - 1) {
-        await new Promise((resolve) => setTimeout(resolve, delay * Math.pow(2, i)));
-      }
-    }
-  }
-  throw lastError;
-}
+export type InputSchema<T> = { [K in keyof T]: (val: any) => boolean };
 
-export const fetchWithBackoff = async <T>(url: string, options: RequestInit = {}): Promise<T> => {
-  return retryable(async () => {
-    const response = await fetch(url, options);
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-    }
-    return response.json() as Promise<T>;
-  });
+export const validateFrame = <T extends Record<string, any>>(
+  data: T,
+  schema: InputSchema<T>
+): boolean => {
+  return Object.keys(schema).every((key) => schema[key as keyof T](data[key]));
 };
 
-export const gamingSessionRetry = <T>(task: () => Promise<T>) => retryable(task, 5, 500);
+export const createBoundsChecker = (min: number, max: number) => (v: number) => v >= min && v <= max;
+
+export const sanitizeInput = <T extends Record<string, any>>(
+  input: any,
+  schema: InputSchema<T>,
+  defaults: T
+): T => {
+  if (typeof input !== 'object' || input === null) return defaults;
+  
+  const result = { ...defaults };
+  for (const key in schema) {
+    if (schema[key](input[key])) {
+      result[key] = input[key];
+    }
+  }
+  return result;
+};
+
+export const processInputLoop = <T extends Record<string, any>>(
+  stream: any[],
+  schema: InputSchema<T>,
+  defaults: T,
+  handler: (data: T) => void
+): void => {
+  for (const raw of stream) {
+    try {
+      const clean = sanitizeInput(raw, schema, defaults);
+      if (validateFrame(clean, schema)) {
+        handler(clean);
+      }
+    } catch (e) {
+      console.warn('frame corruption detected, skipping packet');
+    }
+  }
+};
