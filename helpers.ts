@@ -1,24 +1,26 @@
-type ValidatedCommand<T> = { ok: true; data: T } | { ok: false; error: string };
-
-export function assertGamingPayload<T extends Record<string, unknown>>(raw: unknown, schema: Record<keyof T, 'string' | 'number' | 'boolean'>): ValidatedCommand<T> {
-  if (!raw || typeof raw !== 'object') {
-    return { ok: false, error: 'Payload must be a non-null object' };
-  }
-  const candidate = raw as Record<string, unknown>;
-  const result: Record<string, unknown> = {};
-  for (const [key, expectedType] of Object.entries(schema)) {
-    const val = candidate[key];
-    if (typeof val !== expectedType) {
-      return { ok: false, error: `Field '${key}' expected type '${expectedType}', got '${typeof val}'` };
+export async function retryable<T>(fn: () => Promise<T>, attempts: number = 3, delay: number = 1000): Promise<T> {
+  let lastError: unknown;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastError = err;
+      if (i < attempts - 1) {
+        await new Promise((resolve) => setTimeout(resolve, delay * Math.pow(2, i)));
+      }
     }
-    result[key] = val;
   }
-  return { ok: true, data: result as T };
+  throw lastError;
 }
 
-export function sanitizePlayerInput(input: string, maxLen: number = 64): string {
-  return input
-    .replace(/[\x00-\x1F\x7F]/g, '')
-    .trim()
-    .slice(0, maxLen);
-}
+export const fetchWithBackoff = async <T>(url: string, options: RequestInit = {}): Promise<T> => {
+  return retryable(async () => {
+    const response = await fetch(url, options);
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+    }
+    return response.json() as Promise<T>;
+  });
+};
+
+export const gamingSessionRetry = <T>(task: () => Promise<T>) => retryable(task, 5, 500);
