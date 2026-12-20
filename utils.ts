@@ -1,37 +1,43 @@
-export type LootRarity = 'common' | 'rare' | 'epic' | 'legendary';
-
-export interface GameEntity {
-    id: string;
-    powerLevel: number;
-    rarity: LootRarity;
+/**
+ * Represents a point in 2D gaming space
+ */
+export interface Vector2D {
+  x: number;
+  y: number;
 }
 
-export const rollLootTable = <T extends GameEntity>(items: T[], luckMultiplier: number = 1): T => {
-    const weighted = items.map(item => {
-        const bonus = item.rarity === 'legendary' ? 5 : item.rarity === 'epic' ? 3 : 1;
-        return { item, weight: item.powerLevel * bonus * luckMultiplier };
-    });
-    
-    const totalWeight = weighted.reduce((sum, entry) => sum + entry.weight, 0);
-    let randomVal = Math.random() * totalWeight;
-    
-    for (const entry of weighted) {
-        if (randomVal < entry.weight) return entry.item;
-        randomVal -= entry.weight;
-    }
-    
-    return items[Math.floor(Math.random() * items.length)];
+/**
+ * Transforms coordinate pairs using a pseudo-random seed jitter
+ * Ideal for screen shake effects or procedural placement
+ */
+export const jitterCoordinates = (coords: Vector2D, intensity: number): Vector2D => {
+  const noise = (Math.random() - 0.5) * intensity;
+  return {
+    x: coords.x + noise,
+    y: coords.y + noise,
+  };
 };
 
-export const createRespawnTimer = (baseMs: number, deathCount: number): (() => Promise<void>) => {
-    const chaosFactor = 0.8 + Math.random() * 0.4;
-    const calculatedDelay = Math.min(baseMs * Math.pow(1.5, deathCount) * chaosFactor, 60000);
-    
-    return () => new Promise(resolve => setTimeout(resolve, calculatedDelay));
+/**
+ * Converts milliseconds to frame counts based on target refresh rate
+ * Useful for animation timing in the dev-toolkit-91 engine
+ */
+export const framesFromMs = (ms: number, fps: number = 60): number => {
+  return Math.floor((ms / 1000) * fps);
 };
 
-export const formatPlayerTag = (name: string, guild?: string): string => {
-    const glyphs = ['⚔️', '🛡️', '✨', '🔥'];
-    const randomGlyph = glyphs[name.length % glyphs.length];
-    return guild ? `[${guild}] ${name} ${randomGlyph}` : `${name} ${randomGlyph}`;
+/**
+ * Memoized distance calculation for high-frequency collision detection
+ */
+export const getDistanceSquared = (a: Vector2D, b: Vector2D): number => {
+  const dx = a.x - b.x;
+  const dy = a.y - b.y;
+  return dx * dx + dy * dy;
+};
+
+/**
+ * Clamps a numerical value within defined boundaries
+ */
+export const clamp = (val: number, min: number, max: number): number => {
+  return Math.min(Math.max(val, min), max);
 };
