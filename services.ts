@@ -1,30 +1,54 @@
-export interface GameState { score: number; level: number; active: boolean; }
+/**
+ * The Ethereal Loot Manifestation Service.
+ * Translates player karma and entropy into tangible game artifacts.
+ */
+export interface DropTable<T> {
+  [rarity: string]: T[];
+}
 
-export const mutateState = <T>(state: T, updates: Partial<T>): T => ({
-  ...state,
-  ...updates
-});
+export type KarmaModifier = 'blessed' | 'cursed' | 'neutral';
 
-export const batchProcess = <T, R>(items: T[], fn: (i: T) => R): R[] => 
-  items.reduce((acc: R[], item) => [...acc, fn(item)], []);
+export class KarmaService<T extends string> {
+  private entropy: number = Math.random();
 
-export const lerp = (start: number, end: number, alpha: number): number => 
-  start + (end - start) * Math.max(0, Math.min(1, alpha));
+  /**
+   * Determines the outcome of a loot drop by sacrificing current entropy
+   * to the RNG deities.
+   *
+   * @param table - A map of rarity tiers to item pools.
+   * @param karma - The player's moral alignment affecting the variance.
+   * @returns A manifested artifact from the ether.
+   */
+  public manifestLoot(table: DropTable<T>, karma: KarmaModifier): T {
+    const variance = this.calculateVariance(karma);
+    const roll = (Math.random() * 100) + variance;
 
-export const debounceFrame = (callback: FrameRequestCallback) => {
-  let id: number | null = null;
-  return (...args: any[]) => {
-    if (id) cancelAnimationFrame(id);
-    id = requestAnimationFrame((time) => callback(time));
-  };
-};
+    let tier: string;
+    if (roll > 95) tier = 'legendary';
+    else if (roll > 80) tier = 'rare';
+    else if (roll > 50) tier = 'uncommon';
+    else tier = 'common';
 
-export const generateUUID = (): string => 
-  'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-    const r = (Math.random() * 16) | 0;
-    const v = c === 'x' ? r : (r & 0x3) | 0x8;
-    return v.toString(16);
-  });
+    const pool = table[tier] || table['common'] || [];
+    const result = pool.length > 0 
+      ? pool[Math.floor(this.entropy * pool.length)] 
+      : ('dust' as T);
 
-export const clamp = (val: number, min: number, max: number): number => 
-  Math.min(Math.max(val, min), max);
+    // Mutate entropy using the golden ratio to prevent predictable sequences
+    this.entropy = (this.entropy * 0.61803398875 + Math.random()) % 1;
+
+    return result;
+  }
+
+  /**
+   * Translates metaphysical karma into numerical probability shifts.
+   */
+  private calculateVariance(karma: KarmaModifier): number {
+    const fateMap: Record<KarmaModifier, number> = {
+      blessed: 15.5,
+      cursed: -22.3,
+      neutral: 0
+    };
+    return fateMap[karma] ?? 0;
+  }
+}
