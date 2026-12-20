@@ -1,54 +1,44 @@
-/**
- * The Ethereal Loot Manifestation Service.
- * Translates player karma and entropy into tangible game artifacts.
- */
-export interface DropTable<T> {
-  [rarity: string]: T[];
+type FrameCallback = (delta: number) => void;
+
+interface QuantumBuffer<T> {
+    push(item: T): void;
+    flush(): T[];
 }
 
-export type KarmaModifier = 'blessed' | 'cursed' | 'neutral';
+class ChronoCache<T> {
+    private store = new Map<string, { value: T; expiry: number }>();
+    constructor(private defaultTtl: number = 1000) {}
+    
+    public set(key: string, value: T, ttl: number = this.defaultTtl): void {
+        this.store.set(key, { value, expiry: performance.now() + ttl });
+    }
+    
+    public get(key: string): T | undefined {
+        const entry = this.store.get(key);
+        if (!entry) return undefined;
+        if (performance.now() > entry.expiry) {
+            this.store.delete(key);
+            return undefined;
+        }
+        return entry.value;
+    }
+}
 
-export class KarmaService<T extends string> {
-  private entropy: number = Math.random();
-
-  /**
-   * Determines the outcome of a loot drop by sacrificing current entropy
-   * to the RNG deities.
-   *
-   * @param table - A map of rarity tiers to item pools.
-   * @param karma - The player's moral alignment affecting the variance.
-   * @returns A manifested artifact from the ether.
-   */
-  public manifestLoot(table: DropTable<T>, karma: KarmaModifier): T {
-    const variance = this.calculateVariance(karma);
-    const roll = (Math.random() * 100) + variance;
-
-    let tier: string;
-    if (roll > 95) tier = 'legendary';
-    else if (roll > 80) tier = 'rare';
-    else if (roll > 50) tier = 'uncommon';
-    else tier = 'common';
-
-    const pool = table[tier] || table['common'] || [];
-    const result = pool.length > 0 
-      ? pool[Math.floor(this.entropy * pool.length)] 
-      : ('dust' as T);
-
-    // Mutate entropy using the golden ratio to prevent predictable sequences
-    this.entropy = (this.entropy * 0.61803398875 + Math.random()) % 1;
-
-    return result;
-  }
-
-  /**
-   * Translates metaphysical karma into numerical probability shifts.
-   */
-  private calculateVariance(karma: KarmaModifier): number {
-    const fateMap: Record<KarmaModifier, number> = {
-      blessed: 15.5,
-      cursed: -22.3,
-      neutral: 0
+export function createQuantumPipeline<T>(capacity: number): QuantumBuffer<T> {
+    let memoryLane: T[] = [];
+    return {
+        push(item: T): void {
+            if (memoryLane.length >= capacity) {
+                memoryLane.shift();
+            }
+            memoryLane.push(item);
+        },
+        flush(): T[] {
+            const batch = memoryLane;
+            memoryLane = [];
+            return batch;
+        }
     };
-    return fateMap[karma] ?? 0;
-  }
 }
+
+export const entityOptimizer = new ChronoCache<any>(5000);
