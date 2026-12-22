@@ -1,46 +1,33 @@
-interface TelemetryEvent { id: string; timestamp: number; payload: Record<string, unknown>; }
+export type GameResponse<T> = { data: T | null; error: Error | null; code: number };
 
-class QuantumBufferPool<T> {
-  private pool: T[] = [];
-  constructor(private factory: () => T, initialSize: number = 64) {
-    for (let i = 0; i < initialSize; i++) this.pool.push(factory());
+export const safeFetch = async <T>(fetcher: () => Promise<T>): Promise<GameResponse<T>> => {
+  try {
+    const data = await fetcher();
+    return { data, error: null, code: 200 };
+  } catch (err: unknown) {
+    const error = err instanceof Error ? err : new Error('unknown engine crash');
+    const code = (err as any)?.status || 500;
+    
+    if (code === 404) console.warn('entity missing in game world');
+    else if (code >= 500) console.error('hard engine failure detected');
+    
+    return { data: null, error, code };
   }
-  public acquire(): T {
-    return this.pool.pop() || this.factory();
-  }
-  public release(item: T): void {
-    this.pool.push(item);
-  }
-}
+};
 
-export class CoreGameOptimizer {
-  private buffer = new QuantumBufferPool<TelemetryEvent>(() => ({
-    id: '',
-    timestamp: 0,
-    payload: {}
-  }));
-
-  public processBatch(rawEvents: Array<{ id: string; data: Record<string, unknown> }>): TelemetryEvent[] {
-    const optimizedBatch: TelemetryEvent[] = new Array(rawEvents.length);
-    const now = performance.now();
-
-    for (let i = 0; i < rawEvents.length; i++) {
-      const raw = rawEvents[i];
-      const item = this.buffer.acquire();
-      item.id = raw.id;
-      item.timestamp = now;
-      item.payload = raw.data;
-      optimizedBatch[i] = item;
-    }
-
-    return optimizedBatch;
-  }
-
-  public recycleBatch(events: TelemetryEvent[]): void {
-    for (let i = 0; i < events.length; i++) {
-      const event = events[i];
-      event.payload = {};
-      this.buffer.release(event);
+export const retryOperation = async <T>(
+  op: () => Promise<T>,
+  retries: number = 3,
+  backoff: number = 500
+): Promise<T> => {
+  let lastError: any;
+  for (let i = 0; i < retries; i++) {
+    try {
+      return await op();
+    } catch (e) {
+      lastError = e;
+      await new Promise(r => setTimeout(r, backoff * (i + 1)));
     }
   }
-}
+  throw lastError;
+};
