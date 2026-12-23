@@ -1,1 +1,54 @@
-export type GameState<T> = { readonly score: number; readonly active: boolean; readonly payload: T; }; export type EntityId = string & { readonly __brand: unique symbol }; export interface Vector2D { readonly x: number; readonly y: number; } export interface GameObject { readonly id: EntityId; readonly position: Vector2D; readonly velocity: Vector2D; } export type PhysicsEngineConfig = { readonly gravity: Vector2D; readonly restitution: number; readonly timeStep: number; }; export type EventHandler<T> = (event: T) => void | Promise<void>; export type Registry<K extends string | number, V> = ReadonlyMap<K, V>;
+/**
+ * Represents the spatial coordinates within the game world grid.
+ */
+export type Vector2D = [x: number, y: number];
+
+/**
+ * Configuration payload for initializing the game engine subsystems.
+ */
+export interface EngineConfig {
+  readonly resolution: Vector2D;
+  readonly maxFramerate: 30 | 60 | 120 | 144;
+  readonly assetManifestPath: string;
+  readonly enableVsync?: boolean;
+}
+
+/**
+ * Defines distinct operational states for game entities.
+ */
+export enum EntityState {
+  IDLE = 0x0,
+  MOVING = 0x1,
+  COMBAT = 0x2,
+  EXHAUSTED = 0x4,
+  VANISHED = 0x8,
+}
+
+/**
+ * Core data structure for any renderable entity in dev-toolkit-91.
+ */
+export interface GameEntity {
+  readonly id: string;
+  name: string;
+  position: Vector2D;
+  state: EntityState;
+  health: number;
+  inventory: ReadonlyArray<string>;
+}
+
+/**
+ * Utility type to extract readonly property keys from an entity.
+ */
+export type ReadonlyEntityKeys<T extends GameEntity> = {
+  [K in keyof T]: T[K] extends Function ? never : K;
+}[keyof T];
+
+/**
+ * Event payload dispatched during state transitions.
+ */
+export type StateTransitionEvent = {
+  readonly entityId: string;
+  readonly previousState: EntityState;
+  readonly currentState: EntityState;
+  readonly timestamp: number;
+};
