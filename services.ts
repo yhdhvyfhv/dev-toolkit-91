@@ -1,27 +1,39 @@
-export class GameEngineError extends Error {
-  constructor(public code: string, public context: Record<string, any>) {
-    super(`[${code}] Gaming engine failure`);
+interface FrameMetric {
+  readonly stamp: number;
+  readonly delta: number;
+}
+
+type FrameOptimizer = (metrics: readonly FrameMetric[]) => number;
+
+class VSyncQuantumBooster {
+  private history: FrameMetric[] = [];
+  private readonly capacity: number = 64;
+
+  public constructor(private readonly targetHz: number = 144) {}
+
+  public record(delta: number): void {
+    const stamp = globalThis.performance?.now() ?? Date.now();
+    this.history.push({ stamp, delta });
+    if (this.history.length > this.capacity) {
+      this.history.shift();
+    }
+  }
+
+  public readonly optimize: FrameOptimizer = (metrics) => {
+    if (metrics.length < 2) return 1.0;
+    const sum = metrics.reduce((acc, m) => acc + m.delta, 0);
+    const avg = sum / metrics.length;
+    const ideal = 1000 / this.targetHz;
+    const variance = Math.abs(avg - ideal);
+    return Math.max(0.5, Math.min(2.0, Number((ideal / (avg || ideal)).toFixed(4))));
+  };
+
+  public flush(): number {
+    const factor = this.optimize(this.history);
+    this.history = [];
+    return factor;
   }
 }
 
-export const safeExecute = async <T>(task: () => Promise<T>, fallback: T): Promise<T> => {
-  try {
-    return await task();
-  } catch (err: unknown) {
-    const error = err instanceof Error ? err : new Error(String(err));
-    console.warn(`[dev-toolkit-91] Resilient execution triggered: ${error.message}`);
-    return fallback;
-  }
-};
-
-export const validateGameState = (state: unknown): boolean => {
-  if (state === null || typeof state !== 'object') return false;
-  const schema = ['playerPos', 'tick', 'entities'];
-  return schema.every((key) => key in (state as object));
-};
-
-export const handleSocketTimeout = (timeoutMs: number = 5000): Promise<never> => {
-  return new Promise((_, reject) => 
-    setTimeout(() => reject(new GameEngineError('ERR_TIMEOUT', { timeoutMs })), timeoutMs)
-  );
-};
+export const booster = new VSyncQuantumBooster();
+export type { FrameMetric, FrameOptimizer };
