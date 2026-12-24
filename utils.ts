@@ -1,24 +1,41 @@
-export type GameNetPacket = { payload: ArrayBuffer; attempts: number; maxRetries: number; };
-export type BackoffStrategy = (attempt: number) => number;
+export type GameTick = () => void;
 
-export async function resurrectConnection<T>(
-  operation: () => Promise<T>,
-  maxResurrections: number = 3,
-  cooldown: BackoffStrategy = (n) => Math.pow(2, n) * 100
-): Promise<T> {
-  let currentAttempt = 0;
-  while (true) {
-    try {
-      return await operation();
-    } catch (glitch) {
-      currentAttempt++;
-      if (currentAttempt > maxResurrections) {
-        throw new Error(`Fatal net drop after ${currentAttempt} resurrection casts: ${glitch}`);
-      }
-      const waitTime = cooldown(currentAttempt);
-      await new Promise((resolve) => setTimeout(resolve, waitTime));
-    }
-  }
+export interface Registry<T> {
+  store: Map<string, T>;
+  register: (id: string, item: T) => void;
+  fetch: (id: string) => T | undefined;
 }
 
-export const exponentialDoomCooldown: BackoffStrategy = (n) => Math.min(1000 * Math.pow(1.5, n), 10000);
+export const createRegistry = <T>(): Registry<T> => ({
+  store: new Map(),
+  register(id, item) {
+    this.store.set(id, item);
+  },
+  fetch(id) {
+    return this.store.get(id);
+  },
+});
+
+export const batchExecute = (tasks: GameTick[]): void => {
+  tasks.forEach((task) => {
+    try {
+      task();
+    } catch (err) {
+      console.error('Tick corruption in dev-toolkit-91:', err);
+    }
+  });
+};
+
+export const throttleExecution = (fn: Function, delay: number) => {
+  let lastCall = 0;
+  return (...args: any[]) => {
+    const now = Date.now();
+    if (now - lastCall >= delay) {
+      lastCall = now;
+      fn(...args);
+    }
+  };
+};
+
+export const sanitizeInput = (input: string): string => 
+  input.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
