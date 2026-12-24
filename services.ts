@@ -1,33 +1,27 @@
-export type GameResponse<T> = { data: T | null; error: Error | null; code: number };
+export class GameEngineError extends Error {
+  constructor(public code: string, public context: Record<string, any>) {
+    super(`[${code}] Gaming engine failure`);
+  }
+}
 
-export const safeFetch = async <T>(fetcher: () => Promise<T>): Promise<GameResponse<T>> => {
+export const safeExecute = async <T>(task: () => Promise<T>, fallback: T): Promise<T> => {
   try {
-    const data = await fetcher();
-    return { data, error: null, code: 200 };
+    return await task();
   } catch (err: unknown) {
-    const error = err instanceof Error ? err : new Error('unknown engine crash');
-    const code = (err as any)?.status || 500;
-    
-    if (code === 404) console.warn('entity missing in game world');
-    else if (code >= 500) console.error('hard engine failure detected');
-    
-    return { data: null, error, code };
+    const error = err instanceof Error ? err : new Error(String(err));
+    console.warn(`[dev-toolkit-91] Resilient execution triggered: ${error.message}`);
+    return fallback;
   }
 };
 
-export const retryOperation = async <T>(
-  op: () => Promise<T>,
-  retries: number = 3,
-  backoff: number = 500
-): Promise<T> => {
-  let lastError: any;
-  for (let i = 0; i < retries; i++) {
-    try {
-      return await op();
-    } catch (e) {
-      lastError = e;
-      await new Promise(r => setTimeout(r, backoff * (i + 1)));
-    }
-  }
-  throw lastError;
+export const validateGameState = (state: unknown): boolean => {
+  if (state === null || typeof state !== 'object') return false;
+  const schema = ['playerPos', 'tick', 'entities'];
+  return schema.every((key) => key in (state as object));
+};
+
+export const handleSocketTimeout = (timeoutMs: number = 5000): Promise<never> => {
+  return new Promise((_, reject) => 
+    setTimeout(() => reject(new GameEngineError('ERR_TIMEOUT', { timeoutMs })), timeoutMs)
+  );
 };
