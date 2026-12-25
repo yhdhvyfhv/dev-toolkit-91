@@ -1,13 +1,13 @@
 # dev-toolkit-91
 
-A comprehensive TypeScript utility library designed to streamline game logic implementation and asset management. This toolkit provides high-performance modules for developers building 2D web-based gaming experiences.
+A robust TypeScript-based utility suite designed to streamline game development workflows and engine integration tasks. This toolkit provides specialized modules for high-performance math operations, asset serialization, and state management tailored for interactive experiences.
 
 ## Features
 
-*   **Collision Detection Engine:** High-precision AABB and circular collision detection algorithms optimized for real-time loops.
-*   **Asset Preloader:** A robust promise-based manager for handling image, audio, and JSON manifest loading with progress tracking.
-*   **State Machine Manager:** A lightweight finite state machine implementation for managing complex player and entity behaviors.
-*   **Vector Math Utilities:** A collection of optimized vector operations for simplified physics and trajectory calculations.
+*   **Engine-Agnostic Math Lib:** Optimized vector, quaternion, and matrix math primitives for complex 3D transformations.
+*   **Asset Pipeline Hooks:** Automated TypeScript interfaces generation for JSON-based game assets and sprite-sheet configurations.
+*   **State Snapshotting:** Lightweight middleware for real-time game state serialization, ideal for debugging and save-game implementation.
+*   **Performance Profiling:** Built-in decorators to track execution time and memory allocation across your game’s main loop.
 
 ## Installation
 
@@ -21,25 +21,23 @@ yarn add dev-toolkit-91
 
 ## Usage
 
-Import the necessary modules into your game loop or component architecture:
+Import the required modules to manage your game state and perform high-speed calculations:
 
 ```typescript
-import { Collision, Vector2, StateMachine } from 'dev-toolkit-91';
+import { Vector3, StateManager } from 'dev-toolkit-91';
 
-// Initialize a vector for character movement
-const position = new Vector2(0, 0);
+// Perform optimized math operations
+const position = new Vector3(0, 10, 0);
+const velocity = new Vector3(1, 0, 0);
+const nextPos = position.add(velocity);
 
-// Define collision boundaries
-const player = { x: 10, y: 10, width: 32, height: 32 };
-const wall = { x: 50, y: 10, width: 32, height: 32 };
-
-if (Collision.checkAABB(player, wall)) {
-  console.log("Collision detected!");
-}
+// Initialize a game state tracker
+const state = new StateManager({ score: 0, level: 1 });
+state.update({ score: 100 });
 ```
 
 ## License
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
+Distributed under the MIT License. See `LICENSE` for more information.
