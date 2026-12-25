@@ -1,39 +1,30 @@
-interface FrameMetric {
-  readonly stamp: number;
-  readonly delta: number;
-}
+export type GameEntity = { id: string; hp: number; active: boolean };
 
-type FrameOptimizer = (metrics: readonly FrameMetric[]) => number;
-
-class VSyncQuantumBooster {
-  private history: FrameMetric[] = [];
-  private readonly capacity: number = 64;
-
-  public constructor(private readonly targetHz: number = 144) {}
-
-  public record(delta: number): void {
-    const stamp = globalThis.performance?.now() ?? Date.now();
-    this.history.push({ stamp, delta });
-    if (this.history.length > this.capacity) {
-      this.history.shift();
+export const throttleExecution = <T extends any[]>(fn: (...args: T) => void, limit: number) => {
+  let busy = false;
+  return (...args: T) => {
+    if (!busy) {
+      busy = true;
+      fn(...args);
+      setTimeout(() => (busy = false), limit);
     }
-  }
-
-  public readonly optimize: FrameOptimizer = (metrics) => {
-    if (metrics.length < 2) return 1.0;
-    const sum = metrics.reduce((acc, m) => acc + m.delta, 0);
-    const avg = sum / metrics.length;
-    const ideal = 1000 / this.targetHz;
-    const variance = Math.abs(avg - ideal);
-    return Math.max(0.5, Math.min(2.0, Number((ideal / (avg || ideal)).toFixed(4))));
   };
+};
 
-  public flush(): number {
-    const factor = this.optimize(this.history);
-    this.history = [];
-    return factor;
-  }
-}
+export const sanitizeEntityState = (entities: GameEntity[]): GameEntity[] => {
+  return entities.filter(e => e.hp > 0 && e.active);
+};
 
-export const booster = new VSyncQuantumBooster();
-export type { FrameMetric, FrameOptimizer };
+export const calculateDps = (damage: number, seconds: number): string => {
+  return seconds > 0 ? (damage / seconds).toFixed(2) : '0.00';
+};
+
+export const lerp = (start: number, end: number, alpha: number): number => {
+  return start + alpha * (end - start);
+};
+
+export const batchProcess = <T>(items: T[], chunkSize: number): T[][] => {
+  return Array.from({ length: Math.ceil(items.length / chunkSize) }, (_, i) =>
+    items.slice(i * chunkSize, i * chunkSize + chunkSize)
+  );
+};
