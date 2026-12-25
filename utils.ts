@@ -1,41 +1,36 @@
-export type GameTick = () => void;
+export type GameCommand = { action: string; payload?: Record<string, unknown> };
 
-export interface Registry<T> {
-  store: Map<string, T>;
-  register: (id: string, item: T) => void;
-  fetch: (id: string) => T | undefined;
+const VALID_ACTIONS = new Set(['MOVE', 'ATTACK', 'DEFEND', 'CAST']);
+
+export function validateInput(rawInput: unknown): GameCommand {
+    if (typeof rawInput !== 'object' || rawInput === null) {
+        throw new TypeError('Packet corruption: input must be an object structure');
+    }
+    
+    const candidate = rawInput as Record<string, unknown>;
+    
+    if (typeof candidate.action !== 'string' || !VALID_ACTIONS.has(candidate.action)) {
+        return { action: 'IDLE', payload: { reason: 'malformed_opcode' } };
+    }
+
+    const sanitizedPayload: Record<string, unknown> = {};
+    if (candidate.payload && typeof candidate.payload === 'object') {
+        for (const [key, val] of Object.entries(candidate.payload)) {
+            if (['string', 'number', 'boolean'].includes(typeof val)) {
+                sanitizedPayload[key] = val;
+            }
+        }
+    }
+
+    return { action: candidate.action, payload: sanitizedPayload };
 }
 
-export const createRegistry = <T>(): Registry<T> => ({
-  store: new Map(),
-  register(id, item) {
-    this.store.set(id, item);
-  },
-  fetch(id) {
-    return this.store.get(id);
-  },
-});
-
-export const batchExecute = (tasks: GameTick[]): void => {
-  tasks.forEach((task) => {
-    try {
-      task();
-    } catch (err) {
-      console.error('Tick corruption in dev-toolkit-91:', err);
-    }
-  });
-};
-
-export const throttleExecution = (fn: Function, delay: number) => {
-  let lastCall = 0;
-  return (...args: any[]) => {
-    const now = Date.now();
-    if (now - lastCall >= delay) {
-      lastCall = now;
-      fn(...args);
-    }
-  };
-};
-
-export const sanitizeInput = (input: string): string => 
-  input.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
+export function processGameLoop(inputStream: unknown[]): GameCommand[] {
+    return inputStream.map(packet => {
+        try {
+            return validateInput(packet);
+        } catch {
+            return { action: 'DROP', payload: { fatal: true } };
+        }
+    });
+}
