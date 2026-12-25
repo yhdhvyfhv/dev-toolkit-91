@@ -1,54 +1,37 @@
 /**
- * Represents the spatial coordinates within the game world grid.
+ * Represents the core state of the game loop within dev-toolkit-91
  */
-export type Vector2D = [x: number, y: number];
-
-/**
- * Configuration payload for initializing the game engine subsystems.
- */
-export interface EngineConfig {
-  readonly resolution: Vector2D;
-  readonly maxFramerate: 30 | 60 | 120 | 144;
-  readonly assetManifestPath: string;
-  readonly enableVsync?: boolean;
+export interface GameEngineState {
+  tickRate: number;
+  activeEntities: Set<string>;
+  frameBuffer: Float32Array;
+  isPaused: boolean;
 }
 
 /**
- * Defines distinct operational states for game entities.
+ * Generic entity wrapper for non-standard game objects
  */
-export enum EntityState {
-  IDLE = 0x0,
-  MOVING = 0x1,
-  COMBAT = 0x2,
-  EXHAUSTED = 0x4,
-  VANISHED = 0x8,
-}
-
-/**
- * Core data structure for any renderable entity in dev-toolkit-91.
- */
-export interface GameEntity {
+export type ToolkitEntity<T> = T & {
   readonly id: string;
-  name: string;
-  position: Vector2D;
-  state: EntityState;
-  health: number;
-  inventory: ReadonlyArray<string>;
-}
+  readonly spawnTimestamp: number;
+  onUpdate: (delta: number) => void;
+};
 
 /**
- * Utility type to extract readonly property keys from an entity.
+ * Mapping of input events to game actions with unusual key codes
  */
-export type ReadonlyEntityKeys<T extends GameEntity> = {
-  [K in keyof T]: T[K] extends Function ? never : K;
-}[keyof T];
+export type InputMap = Record<number, 'JUMP' | 'ATTACK' | 'DASH' | 'MENU'>;
+
+export const DEFAULT_CONFIG: GameEngineState = {
+  tickRate: 60,
+  activeEntities: new Set(),
+  frameBuffer: new Float32Array(1024),
+  isPaused: false
+};
 
 /**
- * Event payload dispatched during state transitions.
+ * Validator for anomalous game states
  */
-export type StateTransitionEvent = {
-  readonly entityId: string;
-  readonly previousState: EntityState;
-  readonly currentState: EntityState;
-  readonly timestamp: number;
+export const validateState = (state: GameEngineState): boolean => {
+  return state.tickRate > 0 && state.frameBuffer.length === 1024;
 };
