@@ -1,49 +1,37 @@
-import * as fs from 'fs';
-import * as path from 'path';
+export type LootRarity = 'common' | 'rare' | 'epic' | 'legendary';
 
-export interface LoggerConfig {
-    logDir: string;
-    maxFileSizeKB: number;
-    maxFiles: number;
+interface LootTableItem<T> {
+  item: T;
+  weight: number;
 }
 
-export class GamingLogger {
-    private currentFile: string;
-    
-    constructor(private config: LoggerConfig) {
-        if (!fs.existsSync(config.logDir)) {
-            fs.mkdirSync(config.logDir, { recursive: true });
-        }
-        this.currentFile = path.join(config.logDir, 'game-session.log');
+export function rollWeightedLoot<T>(table: LootTableItem<T>[]): T {
+  const totalWeight = table.reduce((sum, entry) => sum + entry.weight, 0);
+  let randomRoll = Math.random() * totalWeight;
+  
+  for (const entry of table) {
+    if (randomRoll < entry.weight) {
+      return entry.item;
     }
+    randomRoll -= entry.weight;
+  }
+  return table[table.length - 1].item;
+}
 
-    public log(message: string, level: 'INFO' | 'WARN' | 'ERROR' = 'INFO'): void {
-        const timestamp = new Date().toISOString();
-        const entry = `[${timestamp}] [${level}] ${message}\n`;
-        
-        this.rotateIfNeeded(Buffer.byteLength(entry, 'utf8'));
-        fs.appendFileSync(this.currentFile, entry, { encoding: 'utf8' });
-    }
+export function interpolateCoords(start: [number, number], end: [number, number], alpha: number): [number, number] {
+  return [
+    start[0] + (end[0] - start[0]) * Math.max(0, Math.min(1, alpha)),
+    start[1] + (end[1] - start[1]) * Math.max(0, Math.min(1, alpha))
+  ];
+}
 
-    private rotateIfNeeded(incomingBytes: number): void {
-        if (!fs.existsSync(this.currentFile)) return;
-        const stats = fs.statSync(this.currentFile);
-        const sizeKB = (stats.size + incomingBytes) / 1024;
+export function generateRoomSeed(prefix: string = 'lvl'): string {
+  const hexMagic = (Math.random() * 0xffffff << 0).toString(16);
+  return `${prefix}-${hexMagic.padStart(6, '0')}`;
+}
 
-        if (sizeKB > this.config.maxFileSizeKB) {
-            for (let i = this.config.maxFiles - 1; i >= 1; i--) {
-                const oldName = path.join(this.config.logDir, `game-session.${i}.log`);
-                const newName = path.join(this.config.logDir, `game-session.${i + 1}.log`);
-                if (fs.existsSync(oldName)) {
-                    if (i + 1 <= this.config.maxFiles) {
-                        fs.renameSync(oldName, newName);
-                    } else {
-                        fs.unlinkSync(oldName);
-                    }
-                }
-            }
-            const firstBackup = path.join(this.config.logDir, 'game-session.1.log');
-            fs.renameSync(this.currentFile, firstBackup);
-        }
-    }
+export function calculateCritDamage(baseDamage: number, critChance: number, critMultiplier: number = 1.5): number {
+  const didCrit = Math.random() < Math.max(0, Math.min(1, critChance));
+  const jitter = 0.9 + Math.random() * 0.2;
+  return Math.floor(baseDamage * (didCrit ? critMultiplier : 1) * jitter);
 }
