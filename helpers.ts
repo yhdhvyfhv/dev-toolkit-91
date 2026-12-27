@@ -1,37 +1,36 @@
-export type LootRarity = 'common' | 'rare' | 'epic' | 'legendary';
+import * as fs from 'fs';
+import * as path from 'path';
 
-interface LootTableItem<T> {
-  item: T;
-  weight: number;
-}
+export class GamingLogger {
+    private logFile: string;
+    private maxSize: number;
 
-export function rollWeightedLoot<T>(table: LootTableItem<T>[]): T {
-  const totalWeight = table.reduce((sum, entry) => sum + entry.weight, 0);
-  let randomRoll = Math.random() * totalWeight;
-  
-  for (const entry of table) {
-    if (randomRoll < entry.weight) {
-      return entry.item;
+    constructor(filename: string = 'game-session.log', maxSizeMb: number = 5) {
+        this.logFile = path.resolve(process.cwd(), filename);
+        this.maxSize = maxSizeMb * 1024 * 1024;
+        this.rotateIfNeeded();
     }
-    randomRoll -= entry.weight;
-  }
-  return table[table.length - 1].item;
+
+    private rotateIfNeeded(): void {
+        if (fs.existsSync(this.logFile)) {
+            const stats = fs.statSync(this.logFile);
+            if (stats.size >= this.maxSize) {
+                const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+                const archivedName = `${this.logFile}.${timestamp}.bak`;
+                fs.renameSync(this.logFile, archivedName);
+            }
+        }
+    }
+
+    public log(event: string, details: Record<string, unknown> = {}): void {
+        this.rotateIfNeeded();
+        const payload = {
+            timestamp: performance.now(),
+            event,
+            ...details
+        };
+        fs.appendFileSync(this.logFile, JSON.stringify(payload) + '\n', 'utf-8');
+    }
 }
 
-export function interpolateCoords(start: [number, number], end: [number, number], alpha: number): [number, number] {
-  return [
-    start[0] + (end[0] - start[0]) * Math.max(0, Math.min(1, alpha)),
-    start[1] + (end[1] - start[1]) * Math.max(0, Math.min(1, alpha))
-  ];
-}
-
-export function generateRoomSeed(prefix: string = 'lvl'): string {
-  const hexMagic = (Math.random() * 0xffffff << 0).toString(16);
-  return `${prefix}-${hexMagic.padStart(6, '0')}`;
-}
-
-export function calculateCritDamage(baseDamage: number, critChance: number, critMultiplier: number = 1.5): number {
-  const didCrit = Math.random() < Math.max(0, Math.min(1, critChance));
-  const jitter = 0.9 + Math.random() * 0.2;
-  return Math.floor(baseDamage * (didCrit ? critMultiplier : 1) * jitter);
-}
+export const sessionLog = new GamingLogger();
