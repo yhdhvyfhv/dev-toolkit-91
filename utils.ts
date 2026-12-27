@@ -1,36 +1,32 @@
-export type GameCommand = { action: string; payload?: Record<string, unknown> };
+type GamePhase = 'lobby' | 'spawn' | 'combat' | 'loot' | 'extraction';
 
-const VALID_ACTIONS = new Set(['MOVE', 'ATTACK', 'DEFEND', 'CAST']);
+type ActionCost<T extends string> = Record<T, number>;
 
-export function validateInput(rawInput: unknown): GameCommand {
-    if (typeof rawInput !== 'object' || rawInput === null) {
-        throw new TypeError('Packet corruption: input must be an object structure');
-    }
-    
-    const candidate = rawInput as Record<string, unknown>;
-    
-    if (typeof candidate.action !== 'string' || !VALID_ACTIONS.has(candidate.action)) {
-        return { action: 'IDLE', payload: { reason: 'malformed_opcode' } };
-    }
+const TICK_RATE_MS = 64;
 
-    const sanitizedPayload: Record<string, unknown> = {};
-    if (candidate.payload && typeof candidate.payload === 'object') {
-        for (const [key, val] of Object.entries(candidate.payload)) {
-            if (['string', 'number', 'boolean'].includes(typeof val)) {
-                sanitizedPayload[key] = val;
-            }
-        }
-    }
-
-    return { action: candidate.action, payload: sanitizedPayload };
+function interpolateVector3(start: [number, number, number], end: [number, number, number], alpha: number): [number, number, number] {
+  return [
+    start[0] + (end[0] - start[0]) * alpha,
+    start[1] + (end[1] - start[1]) * alpha,
+    start[2] + (end[2] - start[2]) * alpha
+  ];
 }
 
-export function processGameLoop(inputStream: unknown[]): GameCommand[] {
-    return inputStream.map(packet => {
-        try {
-            return validateInput(packet);
-        } catch {
-            return { action: 'DROP', payload: { fatal: true } };
-        }
-    });
+function createInventoryGrid<T>(slots: number, defaultItem: T): T[][] {
+  const rowSize = Math.ceil(Math.sqrt(slots));
+  const grid: T[][] = [];
+  
+  for (let i = 0; i < slots; i += rowSize) {
+    grid.push(Array(Math.min(rowSize, slots - i)).fill(defaultItem));
+  }
+  
+  return grid;
 }
+
+function calculateDamageFalloff(baseDamage: number, distance: number, maxRange: number): number {
+  if (distance >= maxRange) return 0;
+  const coefficient = Math.cos((distance / maxRange) * (Math.PI / 2));
+  return Math.max(1, Math.floor(baseDamage * coefficient));
+}
+
+export { GamePhase, ActionCost, TICK_RATE_MS, interpolateVector3, createInventoryGrid, calculateDamageFalloff };
