@@ -1,37 +1,34 @@
-/**
- * Represents the core state of the game loop within dev-toolkit-91
- */
-export interface GameEngineState {
-  tickRate: number;
-  activeEntities: Set<string>;
-  frameBuffer: Float32Array;
-  isPaused: boolean;
+export type InputSchema<T> = { [K in keyof T]: (val: any) => boolean };
+
+export interface GameInput {
+  action: string;
+  power: number;
+  timestamp: number;
 }
 
-/**
- * Generic entity wrapper for non-standard game objects
- */
-export type ToolkitEntity<T> = T & {
-  readonly id: string;
-  readonly spawnTimestamp: number;
-  onUpdate: (delta: number) => void;
+export const InputValidator: InputSchema<GameInput> = {
+  action: (v) => typeof v === 'string' && v.length > 0,
+  power: (v) => typeof v === 'number' && v >= 0 && v <= 100,
+  timestamp: (v) => Number.isFinite(v) && v > 1600000000000
 };
 
-/**
- * Mapping of input events to game actions with unusual key codes
- */
-export type InputMap = Record<number, 'JUMP' | 'ATTACK' | 'DASH' | 'MENU'>;
+export function validateInput<T extends Record<string, any>>(
+  input: T, 
+  schema: InputSchema<T>
+): boolean {
+  return (Object.keys(schema) as Array<keyof T>).every((key) => 
+    schema[key](input[key])
+  );
+}
 
-export const DEFAULT_CONFIG: GameEngineState = {
-  tickRate: 60,
-  activeEntities: new Set(),
-  frameBuffer: new Float32Array(1024),
-  isPaused: false
-};
-
-/**
- * Validator for anomalous game states
- */
-export const validateState = (state: GameEngineState): boolean => {
-  return state.tickRate > 0 && state.frameBuffer.length === 1024;
-};
+export function processLoop(rawInputs: any[]): GameInput[] {
+  const validQueue: GameInput[] = [];
+  for (const entry of rawInputs) {
+    if (validateInput(entry, InputValidator)) {
+      validQueue.push(entry as GameInput);
+    } else {
+      console.warn('Malformed input detected in dev-toolkit-91 stream');
+    }
+  }
+  return validQueue;
+}
