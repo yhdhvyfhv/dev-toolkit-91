@@ -1,36 +1,35 @@
-import * as fs from 'fs';
-import * as path from 'path';
+export type GameEntity = { id: string; health: number; pos: [number, number] };
 
-export class GamingLogger {
-    private logFile: string;
-    private maxSize: number;
+export const lerp = (a: number, b: number, t: number): number => a + (b - a) * Math.min(Math.max(t, 0), 1);
 
-    constructor(filename: string = 'game-session.log', maxSizeMb: number = 5) {
-        this.logFile = path.resolve(process.cwd(), filename);
-        this.maxSize = maxSizeMb * 1024 * 1024;
-        this.rotateIfNeeded();
+export const getDistance = (p1: [number, number], p2: [number, number]): number => 
+  Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
+
+export const throttle = <T extends (...args: any[]) => void>(fn: T, ms: number) => {
+  let lastCall = 0;
+  return (...args: Parameters<T>) => {
+    const now = Date.now();
+    if (now - lastCall >= ms) {
+      lastCall = now;
+      fn(...args);
     }
+  };
+};
 
-    private rotateIfNeeded(): void {
-        if (fs.existsSync(this.logFile)) {
-            const stats = fs.statSync(this.logFile);
-            if (stats.size >= this.maxSize) {
-                const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-                const archivedName = `${this.logFile}.${timestamp}.bak`;
-                fs.renameSync(this.logFile, archivedName);
-            }
-        }
-    }
+export const spawnWave = (count: number, range: number): GameEntity[] => 
+  Array.from({ length: count }, (_, i) => ({
+    id: `mob_${i}_${Math.random().toString(36).slice(2)}`,
+    health: 100,
+    pos: [Math.random() * range, Math.random() * range]
+  }));
 
-    public log(event: string, details: Record<string, unknown> = {}): void {
-        this.rotateIfNeeded();
-        const payload = {
-            timestamp: performance.now(),
-            event,
-            ...details
-        };
-        fs.appendFileSync(this.logFile, JSON.stringify(payload) + '\n', 'utf-8');
-    }
-}
+export const calculateDamage = (base: number, critMultiplier: number, chance: number): number => 
+  Math.random() < chance ? base * critMultiplier : base;
 
-export const sessionLog = new GamingLogger();
+export const updateEntityPosition = (entity: GameEntity, target: [number, number], speed: number): GameEntity => ({
+  ...entity,
+  pos: [
+    lerp(entity.pos[0], target[0], speed),
+    lerp(entity.pos[1], target[1], speed)
+  ]
+});
