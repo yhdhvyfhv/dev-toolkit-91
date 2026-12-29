@@ -1,31 +1,50 @@
-type DeepPartial<T> = { [P in keyof T]?: T[P] extends object ? DeepPartial<T[P]> : T[P]; };
+export type GameEnvironment = 'arcade' | 'simulation' | 'tournament';
 
-interface GameConfig {
-  graphics: { resolution: string; vsync: boolean; fpsCap: number };
-  audio: { masterVolume: number; sfxMuted: boolean };
+interface GameSettings {
+  readonly tickRate: number;
+  readonly gravity: number;
+  readonly seed: string;
+  readonly debug: boolean;
 }
 
-const DEFAULT_CONFIG: GameConfig = {
-  graphics: { resolution: '3840x2160', vsync: false, fpsCap: 240 },
-  audio: { masterVolume: 0.8, sfxMuted: false }
+const DEFAULTS: GameSettings = {
+  tickRate: 144,
+  gravity: -9.81,
+  seed: Math.random().toString(36).substring(7),
+  debug: false,
 };
 
-function deepMerge<T>(target: T, source: DeepPartial<T>): T {
-  const result = { ...target };
-  for (const key of Object.keys(source) as (keyof T)[]) {
-    const val = source[key];
-    if (val && typeof val === 'object' && !Array.isArray(val)) {
-      result[key] = deepMerge(target[key], val as DeepPartial<T[keyof T]>);
-    } else if (val !== undefined) {
-      result[key] = val as T[keyof T];
-    }
+class ConfigEngine {
+  private readonly manifest: GameSettings;
+
+  constructor(overrides: Partial<GameSettings> = {}) {
+    this.manifest = Object.freeze({ ...DEFAULTS, ...overrides });
   }
-  return result;
+
+  public get<K extends keyof GameSettings>(key: K): GameSettings[K] {
+    const value = this.manifest[key];
+    if (value === undefined) throw new Error(`config key ${key} is missing`);
+    return value;
+  }
+
+  public get physicsStep(): number {
+    return Math.abs(this.manifest.gravity) / this.manifest.tickRate;
+  }
+
+  public deriveProxyConfig() {
+    return new Proxy(this.manifest, {
+      get: (target, prop: string) => {
+        const key = prop as keyof GameSettings;
+        if (key === 'debug') return target.debug || !!(globalThis as any).DEBUG_MODE;
+        return target[key];
+      }
+    });
+  }
 }
 
-export function loadConfig(userConfig: DeepPartial<GameConfig> = {}): GameConfig {
-  const envOverrides: DeepPartial<GameConfig> = {
-    graphics: { fpsCap: process.env.FPS_CAP ? parseInt(process.env.FPS_CAP, 10) : undefined }
-  };
-  return deepMerge(deepMerge(DEFAULT_CONFIG, userConfig), envOverrides);
-}
+export const EngineConfig = new ConfigEngine({
+  tickRate: 60,
+  gravity: -12.5,
+});
+
+export const LiveSettings = EngineConfig.deriveProxyConfig();
