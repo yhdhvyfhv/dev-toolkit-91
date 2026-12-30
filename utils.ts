@@ -1,32 +1,40 @@
-type GamePhase = 'lobby' | 'spawn' | 'combat' | 'loot' | 'extraction';
+export type GameEntity = { id: string; health: number; x: number; y: number };
 
-type ActionCost<T extends string> = Record<T, number>;
+export const lerp = (start: number, end: number, amt: number): number => (1 - amt) * start + amt * end;
 
-const TICK_RATE_MS = 64;
+export const clamp = (val: number, min: number, max: number): number => Math.min(Math.max(val, min), max);
 
-function interpolateVector3(start: [number, number, number], end: [number, number, number], alpha: number): [number, number, number] {
-  return [
-    start[0] + (end[0] - start[0]) * alpha,
-    start[1] + (end[1] - start[1]) * alpha,
-    start[2] + (end[2] - start[2]) * alpha
-  ];
-}
+export const distance = (a: { x: number; y: number }, b: { x: number; y: number }): number =>
+  Math.hypot(b.x - a.x, b.y - a.y);
 
-function createInventoryGrid<T>(slots: number, defaultItem: T): T[][] {
-  const rowSize = Math.ceil(Math.sqrt(slots));
-  const grid: T[][] = [];
-  
-  for (let i = 0; i < slots; i += rowSize) {
-    grid.push(Array(Math.min(rowSize, slots - i)).fill(defaultItem));
+export const randomInt = (min: number, max: number): number => Math.floor(Math.random() * (max - min + 1) + min);
+
+export const shuffle = <T>(array: T[]): T[] => {
+  const res = [...array];
+  for (let i = res.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [res[i], res[j]] = [res[j], res[i]];
   }
-  
-  return grid;
-}
+  return res;
+};
 
-function calculateDamageFalloff(baseDamage: number, distance: number, maxRange: number): number {
-  if (distance >= maxRange) return 0;
-  const coefficient = Math.cos((distance / maxRange) * (Math.PI / 2));
-  return Math.max(1, Math.floor(baseDamage * coefficient));
-}
+export const debounce = <F extends (...args: any[]) => void>(func: F, delay: number) => {
+  let timeout: ReturnType<typeof setTimeout>;
+  return (...args: Parameters<F>) => {
+    clearTimeout(timeout);
+    timeout = setTimeout(() => func(...args), delay);
+  };
+};
 
-export { GamePhase, ActionCost, TICK_RATE_MS, interpolateVector3, createInventoryGrid, calculateDamageFalloff };
+export const isColliding = (a: GameEntity, b: GameEntity, radius: number): boolean => distance(a, b) < radius * 2;
+
+export const throttle = <F extends (...args: any[]) => void>(func: F, limit: number) => {
+  let inThrottle = false;
+  return (...args: Parameters<F>) => {
+    if (!inThrottle) {
+      func(...args);
+      inThrottle = true;
+      setTimeout(() => (inThrottle = false), limit);
+    }
+  };
+};
