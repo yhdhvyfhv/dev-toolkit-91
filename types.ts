@@ -1,34 +1,37 @@
-export type InputSchema<T> = { [K in keyof T]: (val: any) => boolean };
+export type GameTick = number;
+export type EntityID = string;
 
-export interface GameInput {
-  action: string;
-  power: number;
-  timestamp: number;
+export interface PerformanceBuffer<T> {
+  readonly capacity: number;
+  readonly data: Float64Array;
+  readonly items: Map<EntityID, T>;
 }
 
-export const InputValidator: InputSchema<GameInput> = {
-  action: (v) => typeof v === 'string' && v.length > 0,
-  power: (v) => typeof v === 'number' && v >= 0 && v <= 100,
-  timestamp: (v) => Number.isFinite(v) && v > 1600000000000
-};
+export class MemoizedRegistry {
+  private static cache = new Map<string, unknown>();
 
-export function validateInput<T extends Record<string, any>>(
-  input: T, 
-  schema: InputSchema<T>
-): boolean {
-  return (Object.keys(schema) as Array<keyof T>).every((key) => 
-    schema[key](input[key])
-  );
-}
+  public static get<T>(key: string, compute: () => T): T {
+    if (!this.cache.has(key)) {
+      this.cache.set(key, compute());
+    }
+    return this.cache.get(key) as T;
+  }
 
-export function processLoop(rawInputs: any[]): GameInput[] {
-  const validQueue: GameInput[] = [];
-  for (const entry of rawInputs) {
-    if (validateInput(entry, InputValidator)) {
-      validQueue.push(entry as GameInput);
-    } else {
-      console.warn('Malformed input detected in dev-toolkit-91 stream');
+  public static invalidate(prefix: string): void {
+    for (const key of this.cache.keys()) {
+      if (key.startsWith(prefix)) this.cache.delete(key);
     }
   }
-  return validQueue;
 }
+
+export type EngineState = {
+  readonly fps: number;
+  readonly delta: number;
+  readonly memoryPressure: boolean;
+};
+
+export const optimizeState = (state: EngineState): EngineState => ({
+  ...state,
+  fps: Math.round(state.fps),
+  memoryPressure: state.fps < 30
+});
