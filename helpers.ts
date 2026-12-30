@@ -1,36 +1,30 @@
-export class GameError extends Error {
-  constructor(public code: string, message: string, public context?: Record<string, unknown>) {
-    super(message);
-    this.name = 'GameError';
-  }
-}
+type ValidationResult = { valid: boolean; error?: string };
 
-export const safeExecute = <T>(fn: () => T, fallback: T, errorCode: string): T => {
-  try {
-    return fn();
-  } catch (err) {
-    console.error(`[dev-toolkit-91] Recovered from ${errorCode}:`, err);
-    return fallback;
-  }
+const inputValidators: Record<string, (val: any) => boolean> = {
+  input: (v: any) => typeof v === 'number' && v >= 0,
+  state: (v: any) => ['idle', 'active', 'cooldown'].includes(v),
+  power: (v: any) => Array.isArray(v) && v.every(n => typeof n === 'number')
 };
 
-export const assertGameState = (condition: boolean, msg: string): void => {
-  if (!condition) {
-    throw new GameError('INVALID_STATE', `Sync error: ${msg}`, { timestamp: Date.now() });
-  }
-};
-
-export const retryOperation = async <T>(
-  op: () => Promise<T>,
-  retries: number = 3
-): Promise<T> => {
-  for (let i = 0; i < retries; i++) {
-    try {
-      return await op();
-    } catch (e) {
-      if (i === retries - 1) throw e;
-      await new Promise(res => setTimeout(res, Math.pow(2, i) * 100));
+export const validateFrame = (frame: Record<string, any>): ValidationResult => {
+  for (const [key, value] of Object.entries(frame)) {
+    const validator = inputValidators[key];
+    if (validator && !validator(value)) {
+      return { valid: false, error: `Invalid ${key}: ${JSON.stringify(value)}` };
     }
   }
-  throw new GameError('RETRIES_EXHAUSTED', 'Operation failed after retries');
+  return { valid: true };
+};
+
+export const processGameTick = (data: Record<string, any>, callback: (d: any) => void) => {
+  const status = validateFrame(data);
+  if (!status.valid) {
+    console.error(`[dev-toolkit-91] sync abort: ${status.error}`);
+    return;
+  }
+  callback(data);
+};
+
+export const sanitize = (input: unknown): Record<string, any> => {
+  return typeof input === 'object' && input !== null ? (input as Record<string, any>) : {};
 };
