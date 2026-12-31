@@ -1,30 +1,33 @@
-type ValidationResult = { valid: boolean; error?: string };
+export type LootRarity = 'trash' | 'common' | 'rare' | 'epic' | 'legendary';
 
-const inputValidators: Record<string, (val: any) => boolean> = {
-  input: (v: any) => typeof v === 'number' && v >= 0,
-  state: (v: any) => ['idle', 'active', 'cooldown'].includes(v),
-  power: (v: any) => Array.isArray(v) && v.every(n => typeof n === 'number')
-};
+export interface LootItem {
+  readonly id: string;
+  name: string;
+  rarity: LootRarity;
+  dropWeight: number;
+}
 
-export const validateFrame = (frame: Record<string, any>): ValidationResult => {
-  for (const [key, value] of Object.entries(frame)) {
-    const validator = inputValidators[key];
-    if (validator && !validator(value)) {
-      return { valid: false, error: `Invalid ${key}: ${JSON.stringify(value)}` };
-    }
+export const rollLootTable = <T extends LootItem>(items: readonly T[], luckModifier: number = 1.0): T => {
+  const adjusted = items.map(item => ({
+    item,
+    weight: item.dropWeight * (item.rarity === 'legendary' ? luckModifier * 1.5 : luckModifier)
+  }));
+  
+  const totalWeight = adjusted.reduce((acc, curr) => acc + curr.weight, 0);
+  let threshold = Math.random() * totalWeight;
+  
+  for (const entry of adjusted) {
+    if (threshold < entry.weight) return entry.item;
+    threshold -= entry.weight;
   }
-  return { valid: true };
+  
+  return items[items.length - 1];
 };
 
-export const processGameTick = (data: Record<string, any>, callback: (d: any) => void) => {
-  const status = validateFrame(data);
-  if (!status.valid) {
-    console.error(`[dev-toolkit-91] sync abort: ${status.error}`);
-    return;
-  }
-  callback(data);
-};
-
-export const sanitize = (input: unknown): Record<string, any> => {
-  return typeof input === 'object' && input !== null ? (input as Record<string, any>) : {};
+export const formatPlayerScore = (score: number, prefix: string = 'XP'): string => {
+  const suffixes = ['', 'K', 'M', 'B', 'T'];
+  const tier = Math.log10(Math.max(1, score)) / 3 | 0;
+  if (tier === 0) return `${prefix}: ${score}`;
+  const scaled = (score / Math.pow(10, tier * 3)).toFixed(1);
+  return `${prefix}: ${scaled}${suffixes[tier]}`;
 };
