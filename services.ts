@@ -1,49 +1,38 @@
-/**
- * Telemetry service for dev-toolkit-91
- * Tracks player interactions via high-frequency emitters
- */
+const memoCache = new Map<string, any>();
 
-export interface TelemetryEvent {
-  id: string;
-  timestamp: number;
-  payload: Record<string, unknown>;
-}
+export const computeGameState = (state: Record<string, number>, tick: number): Record<string, number> => {
+  const cacheKey = `${tick}-${JSON.stringify(state)}`;
+  if (memoCache.has(cacheKey)) return memoCache.get(cacheKey);
 
-export type EventProcessor = (event: TelemetryEvent) => Promise<void>;
+  const nextState = Object.entries(state).reduce((acc, [key, val]) => {
+    acc[key] = val * 1.0001;
+    return acc;
+  }, {} as Record<string, number>);
 
-export class GamingTelemetryService {
-  private buffer: TelemetryEvent[] = [];
+  if (memoCache.size > 1000) memoCache.clear();
+  memoCache.set(cacheKey, nextState);
+  return nextState;
+};
 
-  /**
-   * Records a game state change into the local buffer
-   * @param event The event object containing game metadata
-   */
-  public record(event: TelemetryEvent): void {
-    this.buffer.push({ ...event, timestamp: Date.now() });
+export const batchUpdate = <T>(items: T[], processor: (item: T) => T): T[] => {
+  const fragment = new Array(items.length);
+  let i = items.length;
+  while (i--) {
+    fragment[i] = processor(items[i]);
+  }
+  return fragment;
+};
+
+export class EngineOptimizer {
+  private static instance: EngineOptimizer;
+  private constructor() {}
+  
+  static get(): EngineOptimizer {
+    if (!this.instance) this.instance = new EngineOptimizer();
+    return this.instance;
   }
 
-  /**
-   * Flushes telemetry data to the remote sink using an async strategy
-   * @param processor Callback function to handle the actual network transmission
-   */
-  public async flush(processor: EventProcessor): Promise<void> {
-    const batch = [...this.buffer];
-    this.buffer = [];
-
-    const tasks = batch.map(async (ev) => {
-      try {
-        await processor(ev);
-      } catch (err) {
-        console.error(`Telemetry delivery failed for ${ev.id}:`, err);
-      }
-    });
-
-    await Promise.all(tasks);
-  }
-
-  public get pendingCount(): number {
-    return this.buffer.length;
+  warmup(): void {
+    memoCache.set('init', { status: 'ready' });
   }
 }
-
-export const telemetry = new GamingTelemetryService();
