@@ -1,45 +1,49 @@
-import * as fs from 'fs';
-import * as path from 'path';
+export interface GameEntity { id: string; health: number; x: number; y: number; }
+export type EffectProcessor = (entity: GameEntity) => GameEntity;
 
-export class GameLogger {
-    private logPath: string;
-    private maxBytes: number;
+class EntityService {
+  private entities = new Map<string, GameEntity>();
+  private pipeline: EffectProcessor[] = [];
 
-    constructor(dir: string = './logs', maxBytes: number = 1024 * 1024) {
-        this.logPath = path.resolve(dir);
-        this.maxBytes = maxBytes;
-        if (!fs.existsSync(this.logPath)) {
-            fs.mkdirSync(this.logPath, { recursive: true });
-        }
+  public registerPipeline(processor: EffectProcessor): void {
+    this.pipeline.push(processor);
+  }
+
+  public spawn(entity: GameEntity): void {
+    this.entities.set(entity.id, entity);
+  }
+
+  public purgeDead(): string[] {
+    const removed: string[] = [];
+    for (const [id, entity] of this.entities.entries()) {
+      if (entity.health <= 0) {
+        this.entities.delete(id);
+        removed.push(id);
+      }
     }
+    return removed;
+  }
 
-    public write(tag: string, message: string): void {
-        const timestamp = new Date().toISOString();
-        const entry = `[${timestamp}] [${tag.toUpperCase()}] ${message}\n`;
-        const file = path.join(this.logPath, 'session.log');
-        
-        this.rotateIfNeeded(file);
-        fs.appendFileSync(file, entry, 'utf8');
+  public tick(): void {
+    for (const [id, entity] of this.entities.entries()) {
+      let current = entity;
+      for (const fn of this.pipeline) {
+        current = fn(current);
+      }
+      this.entities.set(id, current);
     }
+  }
 
-    private rotateIfNeeded(file: string): void {
-        if (!fs.existsSync(file)) return;
-        const stats = fs.statSync(file);
-        if (stats.size >= this.maxBytes) {
-            const archive = file.replace('.log', `_${Date.now()}.bak`);
-            fs.renameSync(file, archive);
-            this.pruneOldBackups();
-        }
+  public querySpatialGrid(radius: number, cx: number, cy: number): GameEntity[] {
+    const results: GameEntity[] = [];
+    for (const entity of this.entities.values()) {
+      const dist = Math.hypot(entity.x - cx, entity.y - cy);
+      if (dist <= radius) {
+        results.push(entity);
+      }
     }
-
-    private pruneOldBackups(): void {
-        const files = fs.readdirSync(this.logPath);
-        const backups = files.filter(f => f.includes('.bak')).sort();
-        while (backups.length > 5) {
-            const oldest = backups.shift();
-            if (oldest) {
-                fs.unlinkSync(path.join(this.logPath, oldest));
-            }
-        }
-    }
+    return results;
+  }
 }
+
+export const gameMasterService = new EntityService();
