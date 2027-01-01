@@ -1,37 +1,45 @@
 export type GameTick = number;
-export type EntityID = string;
+export type Vector2 = { x: number; y: number };
+export type EntityId = string & { readonly __brand: unique symbol };
 
-export interface PerformanceBuffer<T> {
-  readonly capacity: number;
-  readonly data: Float64Array;
-  readonly items: Map<EntityID, T>;
+export interface GameObject {
+  id: EntityId;
+  position: Vector2;
+  velocity: Vector2;
+  active: boolean;
 }
 
-export class MemoizedRegistry {
-  private static cache = new Map<string, unknown>();
+export type Effect = (target: GameObject) => void;
 
-  public static get<T>(key: string, compute: () => T): T {
-    if (!this.cache.has(key)) {
-      this.cache.set(key, compute());
-    }
-    return this.cache.get(key) as T;
-  }
+export interface GameState {
+  entities: Map<EntityId, GameObject>;
+  frame: GameTick;
+  deltaTime: number;
+}
 
-  public static invalidate(prefix: string): void {
-    for (const key of this.cache.keys()) {
-      if (key.startsWith(prefix)) this.cache.delete(key);
-    }
+export class EntityFactory {
+  static create(id: string, x: number, y: number): GameObject {
+    return {
+      id: id as EntityId,
+      position: { x, y },
+      velocity: { x: 0, y: 0 },
+      active: true
+    };
   }
 }
 
-export type EngineState = {
-  readonly fps: number;
-  readonly delta: number;
-  readonly memoryPressure: boolean;
+export type EntityQuery = {
+  filter: (e: GameObject) => boolean;
+  map: (e: GameObject) => any;
 };
 
-export const optimizeState = (state: EngineState): EngineState => ({
-  ...state,
-  fps: Math.round(state.fps),
-  memoryPressure: state.fps < 30
-});
+export const QuerySystem = {
+  select: (entities: GameObject[], query: EntityQuery) => 
+    entities.filter(query.filter).map(query.map)
+};
+
+export type SystemConfig = {
+  tickRate: number;
+  maxEntities: number;
+  enablePhysics: boolean;
+};
