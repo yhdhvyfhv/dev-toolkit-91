@@ -1,33 +1,46 @@
-export type LootRarity = 'trash' | 'common' | 'rare' | 'epic' | 'legendary';
+export type Point = { x: number; y: number };
 
-export interface LootItem {
-  readonly id: string;
-  name: string;
-  rarity: LootRarity;
-  dropWeight: number;
-}
-
-export const rollLootTable = <T extends LootItem>(items: readonly T[], luckModifier: number = 1.0): T => {
-  const adjusted = items.map(item => ({
-    item,
-    weight: item.dropWeight * (item.rarity === 'legendary' ? luckModifier * 1.5 : luckModifier)
-  }));
-  
-  const totalWeight = adjusted.reduce((acc, curr) => acc + curr.weight, 0);
-  let threshold = Math.random() * totalWeight;
-  
-  for (const entry of adjusted) {
-    if (threshold < entry.weight) return entry.item;
-    threshold -= entry.weight;
-  }
-  
-  return items[items.length - 1];
+/**
+ * Calculates the 'tactical distance' - a hybrid of Manhattan and Euclidean
+ * logic for unconventional grid systems.
+ */
+export const tacticalDistance = (a: Point, b: Point): number => {
+  const dx = Math.abs(a.x - b.x);
+  const dy = Math.abs(a.y - b.y);
+  // A blend that favors diagonal efficiency without being pure sqrt
+  return dx + dy - Math.min(dx, dy) * 0.5;
 };
 
-export const formatPlayerScore = (score: number, prefix: string = 'XP'): string => {
-  const suffixes = ['', 'K', 'M', 'B', 'T'];
-  const tier = Math.log10(Math.max(1, score)) / 3 | 0;
-  if (tier === 0) return `${prefix}: ${score}`;
-  const scaled = (score / Math.pow(10, tier * 3)).toFixed(1);
-  return `${prefix}: ${scaled}${suffixes[tier]}`;
+/**
+ * A loot roll mechanism utilizing high-resolution performance entropy
+ * and player karma influence instead of standard Math.random.
+ */
+export const karmaRoll = (baseRate: number, karma: number): boolean => {
+  const seed = (typeof performance !== 'undefined' ? performance.now() : Date.now()) % 1000000;
+  const jitter = (seed * 9301 + 49297) % 233280;
+  const normalizedJitter = jitter / 233280;
+  
+  const luckFactor = 1 + (karma / 100);
+  const probability = Math.min(0.999, baseRate * luckFactor);
+  
+  return normalizedJitter < probability;
+};
+
+/**
+ * Logarithmic experience curve with a plateau softening factor.
+ */
+export const calculateExpToLevel = (level: number, base: number = 100): number => {
+  if (level <= 1) return 0;
+  const power = 1.5 + (level / 100);
+  const growth = level * (base / 2);
+  return Math.floor(Math.pow(level, power) * base + growth);
+};
+
+/**
+ * Snaps a floating coordinate to a grid only if it is 'close enough',
+ * preventing jitter in dynamic rendering transitions.
+ */
+export const softSnap = (value: number, step: number = 1, tolerance: number = 0.15): number => {
+  const nearest = Math.round(value / step) * step;
+  return Math.abs(value - nearest) < (step * tolerance) ? nearest : value;
 };
