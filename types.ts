@@ -1,45 +1,31 @@
-export type GameTick = number;
-export type Vector2 = { x: number; y: number };
-export type EntityId = string & { readonly __brand: unique symbol };
+export type GameResult<T> = { success: true; data: T } | { success: false; error: Error; code: string };
 
-export interface GameObject {
-  id: EntityId;
-  position: Vector2;
-  velocity: Vector2;
-  active: boolean;
-}
-
-export type Effect = (target: GameObject) => void;
-
-export interface GameState {
-  entities: Map<EntityId, GameObject>;
-  frame: GameTick;
-  deltaTime: number;
-}
-
-export class EntityFactory {
-  static create(id: string, x: number, y: number): GameObject {
-    return {
-      id: id as EntityId,
-      position: { x, y },
-      velocity: { x: 0, y: 0 },
-      active: true
-    };
+export class GamingEngineError extends Error {
+  constructor(public readonly code: string, message: string, public readonly metadata?: Record<string, unknown>) {
+    super(message);
+    this.name = 'GamingEngineError';
   }
 }
 
-export type EntityQuery = {
-  filter: (e: GameObject) => boolean;
-  map: (e: GameObject) => any;
+export const catchGamingErrors = <T>(fn: () => T, errorCode: string): GameResult<T> => {
+  try {
+    return { success: true, data: fn() };
+  } catch (err) {
+    const error = err instanceof Error ? err : new Error(String(err));
+    return { success: false, error, code: errorCode };
+  }
 };
 
-export const QuerySystem = {
-  select: (entities: GameObject[], query: EntityQuery) => 
-    entities.filter(query.filter).map(query.map)
+export const recoverState = <T>(result: GameResult<T>, fallback: T): T => {
+  if (!result.success) {
+    console.error(`[dev-toolkit-91] Logic divergence detected: ${result.code}`, result.error);
+    return fallback;
+  }
+  return result.data;
 };
 
-export type SystemConfig = {
+export type LatencyProfile = {
   tickRate: number;
-  maxEntities: number;
-  enablePhysics: boolean;
+  jitterThreshold: number;
+  fallbackMode: 'prediction' | 'freeze' | 'teleport';
 };
