@@ -1,49 +1,37 @@
-export interface GameEntity { id: string; health: number; x: number; y: number; }
-export type EffectProcessor = (entity: GameEntity) => GameEntity;
+export type GameState = 'idle' | 'loading' | 'active' | 'paused';
 
-class EntityService {
-  private entities = new Map<string, GameEntity>();
-  private pipeline: EffectProcessor[] = [];
+interface ServiceContext {
+  id: string;
+  registry: Map<string, () => void>;
+}
 
-  public registerPipeline(processor: EffectProcessor): void {
-    this.pipeline.push(processor);
+export class GameServiceManager {
+  private state: GameState = 'idle';
+  private context: ServiceContext = { id: 'dt91-core', registry: new Map() };
+
+  public register(name: string, cleanup: () => void): void {
+    this.context.registry.set(name, cleanup);
   }
 
-  public spawn(entity: GameEntity): void {
-    this.entities.set(entity.id, entity);
+  public async transition(next: GameState): Promise<void> {
+    console.info(`Switching state: ${this.state} -> ${next}`);
+    this.state = next;
   }
 
-  public purgeDead(): string[] {
-    const removed: string[] = [];
-    for (const [id, entity] of this.entities.entries()) {
-      if (entity.health <= 0) {
-        this.entities.delete(id);
-        removed.push(id);
+  public dispose(): void {
+    this.context.registry.forEach((cleanup) => {
+      try {
+        cleanup();
+      } catch (err) {
+        console.error('Service cleanup failure', err);
       }
-    }
-    return removed;
+    });
+    this.context.registry.clear();
   }
 
-  public tick(): void {
-    for (const [id, entity] of this.entities.entries()) {
-      let current = entity;
-      for (const fn of this.pipeline) {
-        current = fn(current);
-      }
-      this.entities.set(id, current);
-    }
-  }
-
-  public querySpatialGrid(radius: number, cx: number, cy: number): GameEntity[] {
-    const results: GameEntity[] = [];
-    for (const entity of this.entities.values()) {
-      const dist = Math.hypot(entity.x - cx, entity.y - cy);
-      if (dist <= radius) {
-        results.push(entity);
-      }
-    }
-    return results;
+  public getStatus(): string {
+    return `${this.context.id}:${this.state}`;
   }
 }
 
-export const gameMasterService = new EntityService();
+export const singleton = new GameServiceManager();
